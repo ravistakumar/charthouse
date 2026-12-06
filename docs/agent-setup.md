@@ -1,5 +1,8 @@
 # Giving Charthouse to an agent
 
+Every command and flag, the HTTP API and troubleshooting are in
+[`usage.md`](usage.md).
+
 Charthouse speaks MCP over stdio (`charthouse mcp`) and over Streamable HTTP
 (`charthouse serve`, at `/mcp`). It offers two read-only tools:
 

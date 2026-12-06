@@ -41,3 +41,7 @@ func assert(t testing.TB, path string, got []byte, write bool) {
 		t.Errorf("golden: %s differs (run with -update to accept)\n--- want\n%s\n--- got\n%s", path, want, got)
 	}
 }
+
+// Updating reports whether the tests run with -update, for tests that keep
+// their expected output somewhere other than a golden file.
+func Updating() bool { return *update }

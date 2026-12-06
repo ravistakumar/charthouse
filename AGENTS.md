@@ -29,6 +29,8 @@ If something is unclear, ask in the issue or pull request instead of guessing.
 - `make check`: run before finishing any change.
 - `go test -race -count=1 -run TestName ./internal/<pkg>/`: one test.
 - `go test ./internal/<pkg>/ -update`: rewrite goldens, then review the diff.
+- `go test ./cmd/charthouse/ -run TestDocExamples -update`: rewrite the
+  example outputs in `docs/usage.md` from real runs, then review the diff.
 
 ## Rules that must hold
 
