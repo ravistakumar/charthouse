@@ -9,6 +9,10 @@ may change formats and tools.
 
 ### Fixed
 
+- An `--index` or `--out` path inside the repository now exits 2 (usage
+  error), like a path outside it, instead of 1.
+- The sample repository (`make fixture`, `make demo`) no longer keeps the
+  empty `src/legacy/money/` directory its history moved away from.
 - `owners` and briefings for a directory now use the CODEOWNERS line for that
   directory. `charthouse owners packages/money` gave the owner of `*`,
   because `/packages/money/` matched only the files under it. Cached indexes

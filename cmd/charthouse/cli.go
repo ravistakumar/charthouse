@@ -98,6 +98,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitOK
 	case errors.As(err, &x):
 		return int(x)
+	case errors.Is(err, service.ErrInsideRepo):
+		// A path the user chose that Charthouse refuses: a usage error.
+		fmt.Fprintf(stderr, "charthouse %s: %v\n", name, err)
+		return exitUsage
 	case errors.As(err, &u):
 		fmt.Fprintf(stderr, "charthouse %s: %s\n", name, u.msg)
 		return exitUsage

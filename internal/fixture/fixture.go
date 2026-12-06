@@ -75,6 +75,10 @@ func BuildAt(dir string) error {
 			if _, err := git(st, "mv", mv[0], mv[1]); err != nil {
 				return err
 			}
+			// git leaves the emptied directories behind; a real checkout
+			// would not have them, and they make "is gone" look wrong.
+			for d := filepath.Dir(mv[0]); d != "." && os.Remove(filepath.Join(dir, d)) == nil; d = filepath.Dir(d) {
+			}
 		}
 		for _, rm := range st.removes {
 			if _, err := git(st, "rm", "-r", "-q", rm); err != nil {

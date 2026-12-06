@@ -89,11 +89,11 @@ func TestIndexTwiceIdentical(t *testing.T) {
 func TestRefusesToWriteInsideRepo(t *testing.T) {
 	dir := acme(t)
 	_, errOut, code := charthouse(t, "index", "--repo", dir, "--index", filepath.Join(t.TempDir(), "c.jsonl"), "--out", filepath.Join(dir, "x.jsonl"))
-	if code != exitFailure || !strings.Contains(errOut, "never writes inside") {
+	if code != exitUsage || !strings.Contains(errOut, "never writes inside") {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
 	_, errOut, code = charthouse(t, "status", "--repo", dir, "--index", filepath.Join(dir, "idx.jsonl"))
-	if code != exitFailure || !strings.Contains(errOut, "never writes inside") {
+	if code != exitUsage || !strings.Contains(errOut, "never writes inside") {
 		t.Fatalf("status with in-repo index: exit %d: %s", code, errOut)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "x.jsonl")); !os.IsNotExist(err) {

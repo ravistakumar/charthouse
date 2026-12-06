@@ -460,7 +460,7 @@ exit 2
 |---|---|
 | 0 | success |
 | 1 | runtime failure (not a git repository, git missing or too old, unreadable index) |
-| 2 | usage error, or `serve` refusing an unsafe address |
+| 2 | usage error, a path outside the repository, an `--index` or `--out` inside it, or `serve` refusing an unsafe address |
 | 3 | `doctor --strict` found something |
 
 ## JSON output

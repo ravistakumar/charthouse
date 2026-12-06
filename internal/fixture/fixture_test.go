@@ -46,7 +46,7 @@ func TestFixtureHasPlants(t *testing.T) {
 	if strings.Contains(read("Makefile"), "lint-legacy") {
 		t.Error("Makefile still has lint-legacy")
 	}
-	for _, gone := range []string{"src/legacy/money/money.ts", "services/legacy-billing/index.ts"} {
+	for _, gone := range []string{"src/legacy/money/money.ts", "src/legacy", "services/legacy-billing/index.ts"} {
 		if _, err := os.Stat(filepath.Join(dir, gone)); err == nil {
 			t.Errorf("%s should be gone", gone)
 		}
