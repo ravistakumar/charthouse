@@ -127,7 +127,10 @@ func CachePath(root string) string {
 }
 
 // Inside reports whether p is root or inside it, following symlinks on
-// whichever prefix of p exists.
+// whichever prefix of p exists. Besides comparing paths, it compares the
+// identity of every existing ancestor of p with root's, so another spelling
+// of the same directory (on a case-insensitive file system, say) is inside
+// too.
 func Inside(root, p string) bool {
 	check := func(r, q string) bool {
 		rel, err := filepath.Rel(r, q)
@@ -135,6 +138,16 @@ func Inside(root, p string) bool {
 	}
 	if check(root, p) {
 		return true
+	}
+	if ri, err := os.Stat(root); err == nil {
+		for q := filepath.Clean(p); ; q = filepath.Dir(q) {
+			if qi, err := os.Stat(q); err == nil && os.SameFile(ri, qi) {
+				return true
+			}
+			if filepath.Dir(q) == q {
+				break
+			}
+		}
 	}
 	rr, err := filepath.EvalSymlinks(root)
 	if err != nil {

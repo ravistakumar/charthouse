@@ -194,7 +194,9 @@ func matchesAny(globs []string, p string) bool {
 //     control or format characters are skipped.
 //   - 4: "(!)" in repository text becomes "[!]"; history records that git
 //     did not list are dropped.
-const StagesVersion = 4
+//   - 5: the sanitiser drops default-ignorable characters and caps runs of
+//     combining marks.
+const StagesVersion = 5
 
 // state folds the stages version, the extractor set and their versions into
 // the content state, so a cached index built by other code is never taken

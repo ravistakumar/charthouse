@@ -53,7 +53,7 @@ type extractor struct{}
 func New() extract.Extractor { return extractor{} }
 
 func (extractor) Name() string                  { return Name }
-func (extractor) Version() int                  { return 1 }
+func (extractor) Version() int                  { return 2 } // 2: commits read via cat-file; revert line must stand alone
 func (extractor) Phase() extract.Phase          { return extract.PhaseKnowledge }
 func (extractor) UsesHistory() bool             { return true }
 func (extractor) Inputs(config.Config) []string { return nil }

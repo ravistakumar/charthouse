@@ -141,3 +141,23 @@ func TestSanitizeLineSeparators(t *testing.T) {
 		t.Errorf("Clean must keep spacing and newlines: %q", got)
 	}
 }
+
+// Characters that render as nothing (Unicode Default_Ignorable_Code_Point)
+// can hide text from a person reviewing a rule; long stacks of combining
+// marks ("zalgo") can bury the text around them.
+func TestSanitizeInvisibleFillersAndMarkStacks(t *testing.T) {
+	for in, want := range map[string]string{
+		"a͏b":   "ab",  // combining grapheme joiner
+		"aㅤbᅟc": "abc", // Hangul fillers
+		"aﾠb":   "ab",
+		"é̂":   "é̂", // a few marks are ordinary text
+		"tiếng": "tiếng",
+	} {
+		if got := Sanitize(in); got != want {
+			t.Errorf("Sanitize(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := Sanitize("x" + strings.Repeat("́", 50)); got != "x"+strings.Repeat("́", 8) {
+		t.Errorf("mark stack not capped: %d bytes", len(got))
+	}
+}

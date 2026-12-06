@@ -164,3 +164,27 @@ func TestNoHistoryCacheIsNotReusedWithHistory(t *testing.T) {
 		t.Fatalf("a run with history reused the no-history cache: %s", h)
 	}
 }
+
+// On a case-insensitive file system (the macOS and Windows defaults) the
+// same directory has many spellings; every one of them is inside.
+func TestInsideOtherCaseSpelling(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "repo")
+	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	upper := filepath.Join(base, "REPO")
+	a, err1 := os.Stat(root)
+	b, err2 := os.Stat(upper)
+	if err1 != nil || err2 != nil || !os.SameFile(a, b) {
+		t.Skip("case-sensitive file system")
+	}
+	for _, p := range []string{upper, filepath.Join(upper, "x.jsonl"), filepath.Join(upper, ".GIT", "idx.jsonl"), filepath.Join(upper, "new", "dir", "x")} {
+		if !service.Inside(root, p) {
+			t.Errorf("Inside(%q) = false", p)
+		}
+	}
+	if service.Inside(root, filepath.Join(base, "repo2", "x")) {
+		t.Error("sibling counted as inside")
+	}
+}

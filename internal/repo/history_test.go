@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ravistakumar/charthouse/internal/config"
@@ -96,8 +98,13 @@ func TestParseRevert(t *testing.T) {
 	if !ok || sha != "0123456789abcdef0123456789abcdef01234567" {
 		t.Fatal(sha, ok)
 	}
-	if _, ok := repo.ParseRevert(repo.Commit{Body: "nothing"}); ok {
-		t.Fatal("false positive")
+	if sha, ok := repo.ParseRevert(repo.Commit{Body: "Reason.\n\nThis reverts commit 0123456.\n"}); !ok || sha != "0123456" {
+		t.Fatal("own line", sha, ok)
+	}
+	for _, body := range []string{"nothing", "x This reverts commit 0123456.", "This reverts commit 0123456 and more"} {
+		if _, ok := repo.ParseRevert(repo.Commit{Body: body}); ok {
+			t.Errorf("false positive %q", body)
+		}
 	}
 }
 
@@ -153,5 +160,41 @@ func TestHistoryCommitMessageCannotForgeRecords(t *testing.T) {
 		if _, ok := repo.ParseRevert(c); ok {
 			t.Errorf("forged revert: %+v", c)
 		}
+	}
+}
+
+// A message that copies another commit's SHA must neither replace that
+// commit's record nor hide it, even when the attacker's own subject holds
+// the separators too. Every record keeps its true subject, date and files.
+func TestHistoryForgedCopyKeepsGenuineRecords(t *testing.T) {
+	r := gittest.New(t)
+	r.Write("a.ts", "1\n")
+	victim := r.Commit("Add feature", gittest.Day(2026, 1, 1))
+	r.Write("b.ts", "1\n")
+	msg := fmt.Sprintf("tidy\x1e\x1f\n\nx\x1e%s\x1f2026-01-02T00:00:00Z\x1fMallory\x1fRevert \"Add feature\"\x1fThis reverts commit %s.", victim, victim)
+	attacker := r.Commit(msg, gittest.Day(2026, 1, 3))
+
+	g, _ := repo.Open(ctx, r.Dir)
+	h, err := g.History(ctx, hcfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]repo.Commit{}
+	for _, c := range h.Commits {
+		if c.Author == "Mallory" {
+			t.Errorf("forged record: %+v", c)
+		}
+		got[c.SHA] = c
+	}
+	v, ok := got[victim]
+	if !ok || v.Subject != "Add feature" || !strings.HasPrefix(v.Date, "2026-01-01") || !slices.Equal(v.Files, []string{"a.ts"}) {
+		t.Errorf("victim record %+v (present %v)", v, ok)
+	}
+	a, ok := got[attacker]
+	if !ok || !slices.Equal(a.Files, []string{"b.ts"}) || !strings.HasPrefix(a.Date, "2026-01-03") {
+		t.Errorf("attacker record %+v (present %v)", a, ok)
+	}
+	if len(h.Commits) != 2 {
+		t.Errorf("commits %+v", h.Commits)
 	}
 }

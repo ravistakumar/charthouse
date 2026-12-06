@@ -36,6 +36,11 @@ var hardening = []string{
 // stale. The overrides go through GIT_CONFIG_COUNT, which, unlike -c, takes
 // any driver name literally.
 func Git(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	return GitInput(ctx, dir, nil, args...)
+}
+
+// GitInput is Git with stdin.
+func GitInput(ctx context.Context, dir string, stdin []byte, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	env := baseEnv()
@@ -46,7 +51,7 @@ func Git(ctx context.Context, dir string, args ...string) ([]byte, error) {
 		}
 		env = withConfig(env, drivers)
 	}
-	return run(ctx, dir, env, args)
+	return run(ctx, dir, env, stdin, args)
 }
 
 func baseEnv() []string {
@@ -62,7 +67,7 @@ func baseEnv() []string {
 // filterDrivers lists the filter drivers that git config defines for dir,
 // from any scope. Reading config runs nothing.
 func filterDrivers(ctx context.Context, dir string) ([]string, error) {
-	out, err := run(ctx, dir, baseEnv(), []string{"config", "-z", "--get-regexp", `^filter\.`})
+	out, err := run(ctx, dir, baseEnv(), nil, []string{"config", "-z", "--get-regexp", `^filter\.`})
 	if err != nil {
 		var x *exec.ExitError
 		if errors.As(err, &x) && x.ExitCode() == 1 {
@@ -104,10 +109,13 @@ func withConfig(env []string, drivers []string) []string {
 	return append(env, fmt.Sprintf("GIT_CONFIG_COUNT=%d", n))
 }
 
-func run(ctx context.Context, dir string, env, args []string) ([]byte, error) {
+func run(ctx context.Context, dir string, env []string, stdin []byte, args []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", append(append([]string{}, hardening...), args...)...)
 	cmd.Dir = dir
 	cmd.Env = env
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

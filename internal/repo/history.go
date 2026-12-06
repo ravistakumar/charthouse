@@ -1,7 +1,9 @@
 package repo
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -27,18 +29,10 @@ func (r *Repo) History(ctx context.Context, cfg config.HistoryConfig) (*History,
 	}
 	since := head.AddDate(0, -cfg.Months, 0).UTC().Format(time.RFC3339)
 	limits := []string{"--no-merges", "--since=" + since, "-n", strconv.Itoa(cfg.MaxCommits), r.Head, "--"}
-	out, err := Git(ctx, r.Root, append([]string{"log", "-z", "--name-status", "-M",
-		"--no-ext-diff", "--no-textconv", "--format=%x1e%H%x1f%cI%x1f%an%x1f%s%x1f%b"}, limits...)...)
+	all, err := r.readCommits(ctx, limits)
 	if err != nil {
 		return nil, err
 	}
-	// The same commits, one SHA per line, with no message text that could
-	// imitate the record separators above.
-	list, err := Git(ctx, r.Root, append([]string{"rev-list"}, limits...)...)
-	if err != nil {
-		return nil, err
-	}
-	all := genuine(parseLog(string(out)), strings.Fields(string(list)))
 	// Renames and deletions, oldest first so chains resolve forward.
 	for i := len(all) - 1; i >= 0; i-- {
 		c := all[i]
@@ -69,88 +63,190 @@ func (r *Repo) History(ctx context.Context, cfg config.HistoryConfig) (*History,
 	return h, nil
 }
 
-// genuine keeps the records whose SHA git listed for the range, each
-// exactly once, and whose date parses. A commit message may contain the
-// \x1e and \x1f that separate records, and so add records of its own: one
-// with a made-up SHA is dropped, and one that copies a real SHA is dropped
-// together with the real record, since the two cannot be told apart.
-func genuine(records []Commit, shas []string) []Commit {
-	listed := map[string]bool{}
-	for _, s := range shas {
-		listed[s] = true
+// readCommits reads the commits git lists for limits, newest first. No
+// message text is parsed in-band, so a message cannot add, hide or alter a
+// record: rev-list gives the SHAs, git log gives only each SHA's file list
+// (paths are NUL-terminated and read by position), and the metadata and
+// messages come from cat-file, which frames every object by its size.
+func (r *Repo) readCommits(ctx context.Context, limits []string) ([]Commit, error) {
+	list, err := Git(ctx, r.Root, append([]string{"rev-list"}, limits...)...)
+	if err != nil {
+		return nil, err
 	}
-	count := map[string]int{}
-	for _, c := range records {
-		count[c.SHA]++
+	shas := strings.Fields(string(list))
+	if len(shas) == 0 {
+		return nil, nil
 	}
-	var out []Commit
-	for _, c := range records {
-		if !listed[c.SHA] || count[c.SHA] != 1 || !shaRe.MatchString(c.SHA) {
-			continue
+	for _, sha := range shas {
+		if !shaRe.MatchString(sha) {
+			return nil, fmt.Errorf("git rev-list: unexpected output %q", sha)
 		}
-		if _, err := time.Parse(time.RFC3339, c.Date); err != nil {
-			continue
-		}
-		out = append(out, c)
 	}
-	return out
+	out, err := Git(ctx, r.Root, append([]string{"log", "-z", "--name-status", "-M",
+		"--no-ext-diff", "--no-textconv", "--format=%x1e%H"}, limits...)...)
+	if err != nil {
+		return nil, err
+	}
+	files, err := parseFileLists(string(out))
+	if err != nil {
+		return nil, err
+	}
+	objs, err := GitInput(ctx, r.Root, []byte(strings.Join(shas, "\n")+"\n"), "cat-file", "--batch")
+	if err != nil {
+		return nil, err
+	}
+	commits, err := parseCommitObjects(objs, shas)
+	if err != nil {
+		return nil, err
+	}
+	for i := range commits {
+		f, ok := files[commits[i].SHA]
+		if !ok {
+			return nil, fmt.Errorf("git log: no entry for %s", commits[i].SHA)
+		}
+		commits[i].Files, commits[i].Renamed, commits[i].Removed = f.Files, f.Renamed, f.Removed
+	}
+	return commits, nil
 }
 
 var shaRe = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
-func parseLog(out string) []Commit {
-	var commits []Commit
-	for _, rec := range strings.Split(out, "\x1e") {
-		if rec == "" {
+// parseFileLists reads `git log -z --name-status --format=%x1e%H`: per
+// commit a "\x1e<sha>" token, then status tokens each followed by one path
+// (two for renames and copies). Tokens are NUL-terminated; a path is taken
+// whole whatever it contains, so no path can start a record.
+func parseFileLists(out string) (map[string]Commit, error) {
+	files := map[string]Commit{}
+	toks := strings.Split(out, "\x00")
+	cur := ""
+	for i := 0; i < len(toks); i++ {
+		tok := strings.TrimLeft(toks[i], "\n")
+		if tok == "" {
 			continue
 		}
-		head, rest, _ := strings.Cut(rec, "\x00")
-		f := strings.SplitN(head, "\x1f", 5)
-		if len(f) < 5 {
+		if tok[0] == '\x1e' {
+			cur = tok[1:]
+			if _, dup := files[cur]; dup || !shaRe.MatchString(cur) {
+				return nil, fmt.Errorf("git log: unexpected record %q", cur)
+			}
+			files[cur] = Commit{}
 			continue
 		}
-		c := Commit{SHA: f[0], Date: f[1], Author: f[2], Subject: f[3], Body: strings.TrimSpace(f[4])}
-		toks := strings.Split(strings.TrimLeft(rest, "\n"), "\x00")
-		for i := 0; i < len(toks); i++ {
-			st := strings.TrimSpace(toks[i])
-			if st == "" {
-				continue
-			}
-			switch st[0] {
-			case 'R', 'C':
-				if i+2 >= len(toks) {
-					i = len(toks)
-					continue
-				}
-				from, to := toks[i+1], toks[i+2]
-				i += 2
-				if st[0] == 'R' {
-					if c.Renamed == nil {
-						c.Renamed = map[string]string{}
-					}
-					c.Renamed[from] = to
-				}
-				c.Files = append(c.Files, to)
-			case 'D':
-				if i+1 < len(toks) {
-					c.Removed = append(c.Removed, toks[i+1])
-				}
-				i++
-			default:
-				if i+1 < len(toks) {
-					c.Files = append(c.Files, toks[i+1])
-				}
-				i++
-			}
+		if cur == "" || !statusRe.MatchString(tok) {
+			return nil, fmt.Errorf("git log: unexpected token %q", tok)
 		}
-		commits = append(commits, c)
+		c := files[cur]
+		switch n := 1 + strings.Count("RC", tok[:1]); {
+		case i+n >= len(toks):
+			return nil, fmt.Errorf("git log: truncated entry for %s", cur)
+		case tok[0] == 'R':
+			from, to := toks[i+1], toks[i+2]
+			if c.Renamed == nil {
+				c.Renamed = map[string]string{}
+			}
+			c.Renamed[from] = to
+			c.Files = append(c.Files, to)
+		case tok[0] == 'C':
+			c.Files = append(c.Files, toks[i+2])
+		case tok[0] == 'D':
+			c.Removed = append(c.Removed, toks[i+1])
+		default:
+			c.Files = append(c.Files, toks[i+1])
+		}
+		if tok[0] == 'R' || tok[0] == 'C' {
+			i += 2
+		} else {
+			i++
+		}
+		files[cur] = c
 	}
-	return commits
+	return files, nil
 }
 
-var revertRe = regexp.MustCompile(`This reverts commit ([0-9a-f]{7,40})`)
+var statusRe = regexp.MustCompile(`^[ACDMRTUXB][0-9]{0,3}$`)
 
-// ParseRevert returns the SHA a revert commit reverts.
+// parseCommitObjects reads `git cat-file --batch` output for shas, in order:
+// "<sha> commit <size>\n<size bytes>\n" each.
+func parseCommitObjects(out []byte, shas []string) ([]Commit, error) {
+	commits := make([]Commit, 0, len(shas))
+	for _, sha := range shas {
+		nl := bytes.IndexByte(out, '\n')
+		if nl < 0 {
+			return nil, fmt.Errorf("git cat-file: truncated output at %s", sha)
+		}
+		f := strings.Fields(string(out[:nl]))
+		if len(f) != 3 || f[0] != sha || f[1] != "commit" {
+			return nil, fmt.Errorf("git cat-file: unexpected header %q", out[:nl])
+		}
+		size, err := strconv.Atoi(f[2])
+		if err != nil || size < 0 || nl+1+size+1 > len(out) || out[nl+1+size] != '\n' {
+			return nil, fmt.Errorf("git cat-file: bad object %s", sha)
+		}
+		c, err := parseCommitObject(sha, string(out[nl+1:nl+1+size]))
+		if err != nil {
+			return nil, err
+		}
+		commits = append(commits, c)
+		out = out[nl+1+size+1:]
+	}
+	return commits, nil
+}
+
+// parseCommitObject reads a raw commit: header lines up to the first blank
+// line (lines starting with a space continue the previous header), then the
+// message. Subject and Body follow git's %s and %b.
+func parseCommitObject(sha, raw string) (Commit, error) {
+	c := Commit{SHA: sha}
+	head, msg, _ := strings.Cut(raw, "\n\n")
+	var author, committer string
+	for _, l := range strings.Split(head, "\n") {
+		switch {
+		case strings.HasPrefix(l, "author "):
+			author = l[len("author "):]
+		case strings.HasPrefix(l, "committer "):
+			committer = l[len("committer "):]
+		}
+	}
+	if i := strings.LastIndex(author, " <"); i >= 0 {
+		c.Author = author[:i]
+	}
+	date, err := identDate(committer)
+	if err != nil {
+		return c, fmt.Errorf("commit %s: %w", sha, err)
+	}
+	c.Date = date
+	lines := strings.Split(strings.TrimLeft(msg, "\n"), "\n")
+	n := 0
+	for n < len(lines) && strings.TrimSpace(lines[n]) != "" {
+		n++
+	}
+	c.Subject = strings.TrimSpace(strings.Join(lines[:n], " "))
+	c.Body = strings.TrimSpace(strings.Join(lines[n:], "\n"))
+	return c, nil
+}
+
+// identDate turns "Name <email> 1767268800 +0000" into %cI form.
+func identDate(ident string) (string, error) {
+	i := strings.LastIndexByte(ident, '>')
+	f := strings.Fields(ident[i+1:])
+	if i < 0 || len(f) != 2 {
+		return "", fmt.Errorf("unreadable committer %q", ident)
+	}
+	sec, err := strconv.ParseInt(f[0], 10, 64)
+	if err != nil {
+		return "", fmt.Errorf("unreadable committer date %q", f[0])
+	}
+	zone, err := time.Parse("-0700", f[1])
+	if err != nil {
+		return "", fmt.Errorf("unreadable committer zone %q", f[1])
+	}
+	return time.Unix(sec, 0).In(zone.Location()).Format("2006-01-02T15:04:05-07:00"), nil
+}
+
+var revertRe = regexp.MustCompile(`(?m)^This reverts commit ([0-9a-f]{7,64})\.?$`)
+
+// ParseRevert returns the SHA a revert commit reverts: git revert's own
+// line, "This reverts commit <sha>.", alone on a line of the body.
 func ParseRevert(c Commit) (string, bool) {
 	m := revertRe.FindStringSubmatch(c.Body)
 	if m == nil {

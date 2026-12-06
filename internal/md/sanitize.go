@@ -8,7 +8,9 @@ import (
 // Sanitize removes text an agent should never see as content: HTML
 // comments (an unterminated one hides the rest), control characters
 // (except tab and newline), every Unicode format character (bidi controls,
-// zero-width characters, tag characters) and variation selectors. Line and
+// zero-width characters, tag characters), variation selectors and the other
+// characters Unicode says render as nothing (Hangul fillers, the combining
+// grapheme joiner). More than eight combining marks in a row are cut. Line and
 // paragraph separators (U+2028, U+2029) become spaces. Runs of spaces
 // collapse to one.
 //
@@ -24,7 +26,7 @@ func Sanitize(s string) string {
 // indexer applies it to every string in the index, whichever extractor
 // produced it.
 func Clean(s string) string {
-	return stripComments(filterRunes(s))
+	return capMarks(stripComments(filterRunes(s)))
 }
 
 // stripComments removes every "<!--" … "-->" span, and an unterminated one
@@ -51,6 +53,28 @@ func stripComments(s string) string {
 	return string(out)
 }
 
+// maxMarks is the most combining marks kept in a row: enough for any
+// script's real text, not enough to bury the text around them.
+const maxMarks = 8
+
+// capMarks cuts runs of combining marks to maxMarks. It runs last, after
+// removals that could join two runs, so Clean stays idempotent.
+func capMarks(s string) string {
+	var b strings.Builder
+	marks := 0
+	for _, r := range s {
+		if unicode.In(r, unicode.Mn, unicode.Me) {
+			if marks++; marks > maxMarks {
+				continue
+			}
+		} else {
+			marks = 0
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 func filterRunes(s string) string {
 	var b strings.Builder
 	for _, r := range s {
@@ -60,7 +84,8 @@ func filterRunes(s string) string {
 			// Line and paragraph separators break lines in many viewers.
 			r = ' '
 		case unicode.Is(unicode.Cf, r), // format: bidi, zero-width, tags, soft hyphen
-			r >= 0xFE00 && r <= 0xFE0F, r >= 0xE0100 && r <= 0xE01EF: // variation selectors
+			unicode.Is(unicode.Variation_Selector, r),
+			unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r): // fillers that render as nothing
 			continue
 		case unicode.IsControl(r):
 			continue

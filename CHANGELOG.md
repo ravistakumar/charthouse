@@ -25,12 +25,22 @@ may change formats and tools.
   text cannot forge a line of a briefing.
 - A commit message could add history records of its own: the log is split
   on bytes a message may contain, so one message could invent a revert with
-  a made-up SHA, date and author, and the briefing would cite it. Records
-  whose SHA `git rev-list` does not list exactly once are now dropped.
+  a made-up SHA, date and author, and the briefing would cite it, or copy a
+  real commit's SHA to change or hide that commit's record. Commit messages
+  and dates are now read from `git cat-file`, which frames each commit by
+  its size, so no message text is parsed in-band. A revert is recognised
+  only by git's own "This reverts commit <sha>." standing on a line of its
+  own.
 - Repository text that contains `(!)`, the marker of a stale rule, shows it
   as `[!]`, so a rule cannot pass itself off as one Charthouse flagged.
 - The sanitiser turns the line and paragraph separators U+2028 and U+2029
-  into spaces; many viewers show them as line breaks.
+  into spaces; many viewers show them as line breaks. It also drops
+  variation selectors and the other characters Unicode says render as
+  nothing (Hangul fillers, the combining grapheme joiner), and keeps at most
+  eight combining marks in a row, so text cannot be hidden or buried.
+- On case-insensitive file systems (macOS, Windows), an `--index` or `--out`
+  path that spells the repository's directory in another case (`/Code/Repo`
+  for `/code/repo`) is now recognised as inside the repository and refused.
 - Files whose path contains control, format or separator characters, or is
   not valid UTF-8, are not indexed (paths are cited to agents).
 - CODEOWNERS owners must look like `@user`, `@org/team` or an email
