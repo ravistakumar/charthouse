@@ -1,47 +1,26 @@
 # Charthouse
 
-**Cited, checked context for coding agents: the conventions, decisions,
-owners, dependencies and past incidents that apply to the files an agent is
-about to change.**
+**Your coding agent can read the code. Charthouse tells it what the code
+doesn't say:** the team rules, decisions, owners, dependents and past
+incidents that apply to the files it is about to change. Every line is cited,
+and rules that are no longer true are flagged.
 
 [![CI](https://github.com/ravistakumar/charthouse/actions/workflows/ci.yml/badge.svg)](https://github.com/ravistakumar/charthouse/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Go 1.26+](https://img.shields.io/badge/go-1.26%2B-00ADD8.svg)](go.mod)
 
-A coding agent starts every session knowing nothing about the organisation it
-works in. Some of what it needs can be read off the code. Some cannot: why a
-module is built the way it is, which team rules apply in this directory, who
-owns it, what depends on it, and what went wrong here before. That knowledge
-usually exists already, scattered across the repository: ADRs, CODEOWNERS,
-AGENTS.md and other rules files, manifests, postmortems, and git history.
-
-Today teams bridge that gap in one of two ways. They copy rules by hand into
-each agent's prompt file (`AGENTS.md`, `CLAUDE.md`, `.cursor/rules`, …), where
-the rules drift from the code and no one notices. Or they buy a closed, hosted
-context engine that has to hold their code. **Charthouse is the open,
-self-hosted alternative:** it reads what the repository already says about
-itself and keeps checking that it is still true.
-
-Charthouse indexes those sources and serves them to any agent over MCP, HTTP
-or a CLI. It is built around three choices:
-
-- **Less context, not more.** A briefing covers only the files the agent
-  names, in about 800 tokens by default, and leaves out what the agent's own
-  client already loads.
-- **Every line is cited.** Each line names the `file:line` or commit it came
-  from, so the agent can open the source instead of trusting a summary.
-- **Stale lines are flagged.** A rule pointing at a deleted path, a `make`
-  target that no longer exists, or a package manager that does not match the
-  lockfile is marked `(!)`. Every briefing ends with: *where a line disagrees
-  with the code, trust the code and say so.*
-
-It is one static Go binary. It uses no model, makes no network connections,
-sends no telemetry, and never writes into the repository it indexes.
-
-> **Status: early (v0.1).** It works and is tested on a scripted sample
-> repository and on real ones, but the formats and tools may still change.
-> We have not yet measured whether it improves agents' work; that benchmark
-> is the next milestone. See [what is not there yet](#what-is-not-there-yet).
+- **The problem.** Agents start every session knowing nothing about your
+  team. The knowledge exists (`AGENTS.md`, `CLAUDE.md`, ADRs, `CODEOWNERS`,
+  postmortems, git history) but it is scattered, and the rules files drift
+  from the code without anyone noticing. Agents follow them anyway.
+- **What Charthouse does.** It indexes what your repository already says
+  about itself and answers one question, over MCP or the command line: *what
+  should I know before changing these files?* The answer is a short briefing,
+  about 800 tokens, scoped to those files.
+- **Why it is different.** Every line names the `file:line` or commit it came
+  from. A rule pointing at a deleted path, a removed `make` target or the
+  wrong package manager is marked `(!)`. It is one local binary: no model, no
+  network, no telemetry, and it never writes into your repository.
 
 ## What an agent gets back
 
@@ -77,45 +56,69 @@ Incidents
 Where a line disagrees with the code, trust the code and say so.
 ```
 
-This is the sample repository in [`internal/fixture`](internal/fixture); the
-output above is pinned by a golden test
-([`cmd/charthouse/testdata/refund.golden`](cmd/charthouse/testdata/refund.golden)).
-The three `(!)` lines are rules that no longer match the repository, and the
-last-but-one convention line counts rules that Claude Code already loads by
-itself.
+This is real output on the sample repository that `make demo` creates (a
+test keeps it equal to
+[`refund.golden`](cmd/charthouse/testdata/refund.golden)). The three `(!)`
+lines are rules still written in `CONTRIBUTING.md` that no longer match the
+repository. The briefing draws on ten files and the git history, and leaves
+out five rules Claude Code already loads by itself.
 
-## Quick start
+## Try it in a minute
 
-You need Go 1.26 or later and git 2.30 or later. There is no service,
-database or container to run: Charthouse is one binary.
+You need git and Go 1.26 or later. Nothing else: no service, database,
+container or API key.
 
 ```bash
 git clone https://github.com/ravistakumar/charthouse
 cd charthouse
-make build                      # ./bin/charthouse
+make demo
+```
+
+The demo builds Charthouse, creates the sample repository, and walks through a
+briefing, search, owners, stale-rule checks, a fix, and the same question over
+MCP. [`examples/demo`](examples/demo) explains each step and has a full
+transcript.
+
+## Use it on your repository
+
+```bash
+make build                       # in the charthouse clone: writes ./bin/charthouse
 export PATH="$PWD/bin:$PATH"
+cd /path/to/your/repo
+charthouse context src/app.ts    # the briefing for a file you are about to change
+charthouse search "why do we"    # keyword search over rules, decisions, owners, incidents
+charthouse owners src/app.ts     # who owns it, and the CODEOWNERS line that says so
+charthouse doctor                # rules that no longer match the repository
 ```
 
-Then, inside any git repository:
+There is no setup step: the first command builds the index (in your cache
+directory, never in the repository), and later ones refresh it when the
+repository changes. Every command, flag and output is in
+**[`docs/usage.md`](docs/usage.md)**, whose examples are run by the tests.
 
-```bash
-charthouse index                # build the index (cached outside the repo)
-charthouse context src/app.ts   # the briefing for a file
-charthouse search "why do we"   # keyword search over everything indexed
-charthouse owners src/app.ts    # who owns it, and the CODEOWNERS line that says so
-charthouse doctor               # stale rules, dead paths and conflicts
-```
+> **Status: early (v0.1).** It works and is tested on a scripted sample
+> repository and on real ones, but formats and tools may still change. We
+> have not yet measured whether it improves agents' work; that benchmark is
+> the next milestone. See [what is not there yet](#what-is-not-there-yet).
 
-Every command takes `--repo DIR`, `--json` and `--index FILE`. You never need
-to run `index` first; any command builds or refreshes the index as needed.
+## Why not just an `AGENTS.md`?
 
-To try it on the sample repository:
+Keep it: Charthouse reads it. A rules file is loaded whole into every
+session, whatever the agent is working on, and nothing checks it against the
+code. Charthouse adds three things on top:
 
-```bash
-make fixture FX=/tmp/acme       # a small monorepo with a scripted git history
-charthouse context --repo /tmp/acme services/payments/src/refund.ts
-charthouse doctor --repo /tmp/acme   # 4 findings: a dead pattern, a conflict, a dead path, a dead command
-```
+- **Scope.** The rules in `services/payments/AGENTS.md`, the ADR about
+  payments and the payments postmortem show up when the agent touches
+  payments code, and not otherwise.
+- **What no rules file holds.** Owners from `CODEOWNERS`, who depends on this
+  code from the manifests, files that usually change together, past incidents
+  and reverted changes from git history.
+- **Checks.** Rules that point at deleted paths or removed commands are
+  flagged in the briefing and by `charthouse doctor`, which can fail a pull
+  request in CI.
+
+The other common answer is a hosted context engine, which has to hold your
+code. Charthouse runs where your code already is.
 
 ## Give it to an agent (MCP)
 
@@ -169,19 +172,13 @@ ignore all of them. Each check can be switched off in
 
 ## HTTP API
 
-`charthouse serve` listens on `127.0.0.1:7878`:
-
-| Route | Returns |
-|---|---|
-| `GET /v1/context?path=P` | the briefing, as `{"paths": […], "text": "…"}` |
-| `GET /v1/search?q=Q` | ranked results |
-| `GET /v1/facts?kind=K&path=P` | the facts themselves, as JSON |
-| `GET /v1/owners?path=P` | owners with their sources |
-| `GET /v1/status` | head commit, counts, index location |
-| `/mcp` | MCP over Streamable HTTP (stateless) |
-
-It refuses to listen on anything but loopback unless a bearer token is set
-with `--token-file` or `CHARTHOUSE_TOKEN`. See [`SECURITY.md`](SECURITY.md).
+`charthouse serve` answers the same questions as JSON on `127.0.0.1:7878`
+(`/v1/context`, `/v1/search`, `/v1/facts`, `/v1/owners`, `/v1/status`), and
+MCP over Streamable HTTP at `/mcp`. Every route is read-only. It refuses to
+listen beyond loopback without a bearer token, and rejects foreign `Host`
+headers and cross-site browser requests. Routes, parameters and errors are in
+[`docs/usage.md`](docs/usage.md#http-api); the threat model is in
+[`SECURITY.md`](SECURITY.md).
 
 ## Architecture
 

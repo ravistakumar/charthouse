@@ -550,13 +550,16 @@ read-only.
 
 | Route | Parameters | Returns |
 |---|---|---|
-| `/v1/context` | `path` (repeatable, required), `kinds`, `max_tokens`, `offset`, `client` | `{"paths": [...], "text": "..."}` |
-| `/v1/search` | `q` (required, up to 256 bytes), `kinds`, `path`, `limit` | `{"text": "...", "results": [facts]}` |
+| `/v1/context` | `path` (repeatable, required), `kind`, `max_tokens`, `offset`, `client` | `{"paths": [...], "text": "..."}` |
+| `/v1/search` | `q` (required, up to 256 bytes), `kind`, `path`, `limit` | `{"text": "...", "results": [facts]}` |
 | `/v1/facts` | `kind`, `path` | `{"facts": [...]}`, at most 500, with `"truncated": true` past that |
 | `/v1/owners` | `path` (repeatable, required) | owners of each path, with sources |
 | `/v1/status` | | head, counts, index location |
 | `/healthz` | | `{"ok":true}` |
 | `/mcp` | `client` | MCP over Streamable HTTP, stateless |
+
+`kind` takes a comma-separated list of kinds, or can be repeated; `path`
+can be repeated.
 
 Errors have one shape, with a status that matches the code:
 
