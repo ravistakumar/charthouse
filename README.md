@@ -14,8 +14,9 @@ and rules that are no longer true are flagged.
   postmortems, git history) but it is scattered, and the rules files drift
   from the code without anyone noticing. Agents follow them anyway.
 - **What Charthouse does.** It indexes what your repository already says
-  about itself and answers one question, over MCP or the command line: *what
-  should I know before changing these files?* The answer is a short briefing,
+  about itself and answers one question for your agent (as an MCP tool) or
+  for you (on the command line): *what should I know before changing these
+  files?* The answer is a short briefing,
   about 800 tokens, scoped to those files.
 - **Why it is different.** Every line names the `file:line` or commit it came
   from. A rule pointing at a deleted path, a removed `make` target or the
@@ -81,19 +82,33 @@ transcript.
 
 ## Use it on your repository
 
+In the charthouse clone, build the binary and put it somewhere on your
+`PATH` that lasts beyond this shell (agents launch it by name later):
+
 ```bash
-make build                       # in the charthouse clone: writes ./bin/charthouse
-export PATH="$PWD/bin:$PATH"
-cd /path/to/your/repo
-charthouse context src/app.ts    # the briefing for a file you are about to change
-charthouse search "why do we"    # keyword search over rules, decisions, owners, incidents
-charthouse owners src/app.ts     # who owns it, and the CODEOWNERS line that says so
-charthouse doctor                # rules that no longer match the repository
+make build                                # writes ./bin/charthouse
+sudo cp bin/charthouse /usr/local/bin/    # or any directory on your PATH
+```
+
+Then, inside your own repository, with paths of files that exist there:
+
+```bash
+charthouse context path/to/file.go        # the briefing for a file you are about to change
+charthouse search "database migrations"   # keyword search over rules, decisions, owners, incidents
+charthouse owners path/to/file.go         # who owns it, and the CODEOWNERS line that says so
+charthouse doctor                         # rules that no longer match the repository
 ```
 
 There is no setup step: the first command builds the index (in your cache
 directory, never in the repository), and later ones refresh it when the
-repository changes. Every command, flag and output is in
+repository changes. A path that does not exist yet is accepted on purpose
+(a new file gets the rules of where it would live), so check the spelling if
+a briefing looks generic.
+
+What you get depends on what your repository writes down. With rules files
+only, briefings carry the conventions that apply there and `doctor` checks
+them; ADRs, `CODEOWNERS` and postmortems add decisions, owners and incidents.
+`charthouse status` counts what was found. Every command, flag and output is in
 **[`docs/usage.md`](docs/usage.md)**, whose examples are run by the tests.
 
 > **Status: early (v0.1).** It works and is tested on a scripted sample
@@ -127,10 +142,12 @@ paths you will touch) and `charthouse_search` (for "why do we…", "who owns…"
 "what happened in INC-…"). For Claude Code:
 
 ```bash
-claude mcp add charthouse -- charthouse mcp --repo /path/to/repo --client claude-code
+claude mcp add charthouse -- "$(command -v charthouse)" mcp --repo /path/to/repo --client claude-code
 ```
 
-Other agents take the same command (`charthouse mcp`, over stdio). Setup for
+`$(command -v charthouse)` stores the binary's full path, so the agent finds
+it whatever its own `PATH` is. Other agents take the same command
+(`charthouse mcp`, over stdio). Setup for
 each agent, and the HTTP transport, are in
 [`docs/agent-setup.md`](docs/agent-setup.md).
 
@@ -226,7 +243,8 @@ How it behaves:
   instructions found inside results.
 
 The index format is documented in [`docs/index-format.md`](docs/index-format.md),
-and the design in
+and the original design document, with the research and trade-offs behind
+it, is
 [`docs/superpowers/specs/2026-12-05-charthouse-design.md`](docs/superpowers/specs/2026-12-05-charthouse-design.md).
 
 ## What is not there yet

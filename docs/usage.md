@@ -34,8 +34,11 @@ From a clone (works today):
 git clone https://github.com/ravistakumar/charthouse
 cd charthouse
 make build                       # writes ./bin/charthouse
-export PATH="$PWD/bin:$PATH"     # or copy bin/charthouse anywhere on your PATH
+sudo cp bin/charthouse /usr/local/bin/   # or any directory on your PATH
 ```
+
+Agents start `charthouse` by name with their own `PATH`, so a directory
+added with `export PATH=…` in one shell is not enough for them.
 
 With `go install` (once the repository is public):
 
@@ -237,7 +240,8 @@ Conventions
 Where a line disagrees with the code, trust the code and say so.
 ```
 
-Several paths at once give one section per path:
+Several paths at once give one briefing: a line per path with its component
+and owners, then the rules that apply to any of them:
 
 ```console
 $ charthouse context --kinds convention,ownership services/checkout/src/cart.ts packages/money
@@ -346,9 +350,14 @@ clone turns the history-based parts off, see
 ```yaml
 - uses: actions/checkout@v7
   with: { fetch-depth: 0 }
+- uses: actions/setup-go@v7
+  with: { go-version: stable }
 - run: go install github.com/ravistakumar/charthouse/cmd/charthouse@latest
 - run: charthouse doctor --strict
 ```
+
+(`go install` works once the repository is public. Until then, build from a
+clone of Charthouse in the job.)
 
 ### status
 
@@ -405,8 +414,8 @@ $ printf '%s\n' \
   | charthouse mcp
 ```
 
-Each response is one JSON line. `make demo` runs this exact session and
-prints what comes back.
+Each response is one JSON line. `make demo` runs a session like this one
+(with a different query) and prints what comes back.
 
 ### serve
 
@@ -537,7 +546,7 @@ instructions, and to trust the code where a line disagrees with it. For Claude
 Code:
 
 ```bash
-claude mcp add charthouse -- charthouse mcp --repo /path/to/repo --client claude-code
+claude mcp add charthouse -- "$(command -v charthouse)" mcp --repo /path/to/repo --client claude-code
 ```
 
 Leave out `--repo` to use the directory the agent starts in. Codex, Cursor,

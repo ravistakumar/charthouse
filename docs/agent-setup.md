@@ -16,11 +16,19 @@ startup. Without it, nothing is left out. Known names: `claude-code`,
 `codex`, `cursor`, `copilot`, `kiro`, `gemini`. You can also set
 `CHARTHOUSE_CLIENT`.
 
+Agents start `charthouse` themselves, with their own `PATH`, which may not
+include a directory you added in your shell. Install the binary somewhere
+permanent (for example `/usr/local/bin`), or give agents its full path: run
+`command -v charthouse` and use what it prints in place of `charthouse`
+below. Leave out `--repo` to serve the directory the agent starts in.
+
 ## Claude Code
 
 ```bash
-claude mcp add charthouse -- charthouse mcp --repo /path/to/repo --client claude-code
+claude mcp add charthouse -- "$(command -v charthouse)" mcp --repo /path/to/repo --client claude-code
 ```
+
+`claude mcp list` then shows whether it connected.
 
 ## Codex
 
@@ -32,11 +40,10 @@ command = "charthouse"
 args = ["mcp", "--repo", "/path/to/repo", "--client", "codex"]
 ```
 
-## Cursor, VS Code (Copilot), Kiro, Gemini CLI
+## Cursor, Kiro, Gemini CLI
 
-These take the usual `mcpServers` JSON. The file is `.cursor/mcp.json`,
-`.vscode/mcp.json` (where the key is `servers`), `.kiro/settings/mcp.json`
-or `.gemini/settings.json`:
+These take the usual `mcpServers` JSON, in `.cursor/mcp.json`,
+`.kiro/settings/mcp.json` or `.gemini/settings.json`:
 
 ```json
 {
@@ -49,7 +56,25 @@ or `.gemini/settings.json`:
 }
 ```
 
-Use the matching `--client` value for each agent.
+Use the matching `--client` value: `cursor`, `kiro` or `gemini`.
+
+## VS Code (GitHub Copilot)
+
+VS Code uses the key `servers`, in `.vscode/mcp.json`:
+
+```json
+{
+  "servers": {
+    "charthouse": {
+      "type": "stdio",
+      "command": "charthouse",
+      "args": ["mcp", "--repo", "${workspaceFolder}", "--client", "copilot"]
+    }
+  }
+}
+```
+
+`${workspaceFolder}` is filled in by VS Code with the open folder.
 
 ## Over HTTP
 
@@ -61,10 +86,12 @@ Point an MCP client at `http://127.0.0.1:7878/mcp`; add `?client=NAME` for
 dedupe. The server is stateless. To serve beyond loopback, give it a token:
 
 ```bash
-CHARTHOUSE_TOKEN=$(openssl rand -hex 32) charthouse serve --addr 0.0.0.0:7878
+openssl rand -hex 32 > ~/.charthouse-token && chmod 600 ~/.charthouse-token
+charthouse serve --addr 0.0.0.0:7878 --token-file ~/.charthouse-token
 ```
 
-Clients then send `Authorization: Bearer <token>`. Behind a reverse proxy,
+Clients then send `Authorization: Bearer <token>`, with the token from that
+file. Behind a reverse proxy,
 add its host name with `--allow-host`.
 
 ## Prompting
