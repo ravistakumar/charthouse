@@ -6,7 +6,7 @@ export GOCACHE ?= $(CURDIR)/.cache/go-build
 export GOMODCACHE ?= $(CURDIR)/.cache/mod
 
 .DEFAULT_GOAL := help
-.PHONY: help build test lint fmt tidy cross check fixture clean
+.PHONY: help build test lint fmt tidy cross check fixture demo clean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9-]+:.*## / {printf "  %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -35,6 +35,9 @@ check: lint test cross ## Everything CI runs; run before opening a pull request
 
 fixture: ## Build the acme-shop sample repo into FX=DIR (default: a new temp directory)
 	go run ./internal/fixture/mkfixture -out $${FX:-$$(mktemp -d)}
+
+demo: ## Build, create the sample repo and walk through what Charthouse does (about a minute)
+	@examples/demo/demo.sh $(DIR)
 
 clean: ## Remove build output
 	rm -rf bin
