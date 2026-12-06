@@ -188,3 +188,36 @@ func TestInsideOtherCaseSpelling(t *testing.T) {
 		t.Error("sibling counted as inside")
 	}
 }
+
+// A cached index is a file anyone with write access to it could edit, and
+// --index may name a shared one. Text loaded from it passes the same
+// sanitiser as text read from the repository.
+func TestCachedIndexIsSanitisedOnLoad(t *testing.T) {
+	r := newRepo(t)
+	idx := filepath.Join(t.TempDir(), "index.jsonl")
+	ctx := context.Background()
+	s0, err := service.New(ctx, r.Dir, service.Options{IndexPath: idx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owners(t, s0, "services/payments/a.ts")
+	s0.Wait()
+	b, err := os.ReadFile(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tampered := strings.ReplaceAll(string(b), `"@acme/payments"`, `"@acme/payments\u001b[2J<!-- x -->"`)
+	if tampered == string(b) {
+		t.Fatal("owner not found in index file")
+	}
+	if err := os.WriteFile(idx, []byte(tampered), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := service.New(ctx, r.Dir, service.Options{IndexPath: idx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := owners(t, s, "services/payments/a.ts"); strings.ContainsAny(got, "\x1b<") {
+		t.Fatalf("owners = %q", got)
+	}
+}

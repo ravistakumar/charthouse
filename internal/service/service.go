@@ -321,7 +321,12 @@ func readIndex(p string) (*model.Index, error) {
 		return nil, err
 	}
 	defer f.Close()
-	return indexfile.Read(f)
+	ix, err := indexfile.Read(f)
+	if err != nil {
+		return nil, err
+	}
+	index.Scrub(ix)
+	return ix, nil
 }
 
 func writeIndex(p string, ix *model.Index) error {

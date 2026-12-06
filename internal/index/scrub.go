@@ -13,10 +13,15 @@ import (
 // format or line-separator characters does not depend on each extractor
 // remembering to sanitise. Fields named Body keep their line breaks; every
 // other string is one line, so a crafted value cannot forge a line of a
-// briefing, and "(!)", the marker of a stale rule, becomes "[!]". It walks the structs by reflection, so new fields are covered.
+// briefing, and "(!)", the marker of a stale rule, becomes "[!]". It walks
+// the structs by reflection, so new fields are covered. It is idempotent.
 func scrub(ix *model.Index) {
 	scrubValue(reflect.ValueOf(ix).Elem(), false)
 }
+
+// Scrub applies the same cleaning to an index read from a file: a cache
+// is only as trustworthy as whoever can write it.
+func Scrub(ix *model.Index) { scrub(ix) }
 
 var flatten = strings.NewReplacer("\n", " ", "\t", " ")
 
