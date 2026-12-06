@@ -86,7 +86,7 @@ func TestSearchFindsConventionSection(t *testing.T) {
 func TestSearchIgnoresQueryStopwords(t *testing.T) {
 	inc := fact("inc_1", model.Incident, "Double refunds after a retry storm", model.RepoWide())
 	inc.Attrs.Incident = &model.IncidentAttrs{IncidentID: "INC-482"}
-	gen := fact("cnv_g", model.Convention, "Generated clients live in packages/api-client.", model.RepoWide())
+	gen := fact("cnv_g", model.Convention, "Generated clients live in packages/api-client; nobody does that by hand.", model.RepoWide())
 	not := fact("cnv_n", model.Convention, "Do not edit generated files.", model.RepoWide())
 	s, _ := New(&model.Index{Facts: []model.Fact{inc, gen, not}})
 	ids := func(q string) []string {
@@ -95,6 +95,9 @@ func TestSearchIgnoresQueryStopwords(t *testing.T) {
 			out = append(out, h.Fact.ID)
 		}
 		return out
+	}
+	if got := ids("what does INC-482 say"); len(got) != 1 || got[0] != "inc_1" {
+		t.Errorf("stemmed stopword matched: %v", got)
 	}
 	if got := ids("what happened in INC-482"); len(got) != 1 || got[0] != "inc_1" {
 		t.Errorf("stopwords matched: %v", got)
@@ -121,5 +124,28 @@ func TestSearchIncidentIDDoesNotMatchEveryIncident(t *testing.T) {
 	// A fact can still be found by its ID.
 	if hits := s.Search("q9r8s7t6u5", nil, nil, 10); len(hits) != 1 || hits[0].Fact.ID != r.ID {
 		t.Errorf("search by ID: %d hits", len(hits))
+	}
+}
+
+func TestSearchMatchesPluralsAndCamelCase(t *testing.T) {
+	f := fact("cnv_p", model.Convention, "Format prices with the shared `formatPrice` helper.", model.RepoWide())
+	g := fact("cnv_d", model.Convention, "Policies live in docs/policies.", model.RepoWide())
+	h := fact("cnv_c", model.Convention, "Run the process checker.", model.RepoWide())
+	s, _ := New(&model.Index{Facts: []model.Fact{f, g, h}})
+	for q, want := range map[string]string{
+		"price":        "cnv_p", // plural in the rule
+		"formatprice":  "cnv_p", // the identifier as written
+		"format price": "cnv_p",
+		"policy":       "cnv_d", // -ies
+		"processes":    "cnv_c", // -ss is kept, -es of the query folds onto it
+	} {
+		hits := s.Search(q, nil, nil, 10)
+		if len(hits) == 0 || hits[0].Fact.ID != want {
+			var ids []string
+			for _, h := range hits {
+				ids = append(ids, h.Fact.ID)
+			}
+			t.Errorf("Search(%q) = %v, want %s first", q, ids, want)
+		}
 	}
 }

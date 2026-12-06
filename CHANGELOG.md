@@ -30,6 +30,9 @@ may change formats and tools.
 - Search leaves common English words out of the query, so "what happened
   in INC-482" no longer ranks rules that merely contain "in". Negations and
   modal verbs (not, never, must, should, …) still count.
+- Search folds plurals onto their singular and splits camelCase
+  identifiers, so "price" finds "Format prices with the shared `formatPrice`
+  helper" and "retries" finds "retry storm".
 - Searching for an incident ID such as INC-482 no longer matches every
   incident through the "inc_" prefix of internal fact IDs.
 - A citation inside an earlier one from the same file is left out, so a

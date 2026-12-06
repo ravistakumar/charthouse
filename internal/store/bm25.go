@@ -4,6 +4,7 @@ import (
 	"math"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/ravistakumar/charthouse/internal/model"
 )
@@ -24,7 +25,56 @@ type bm25 struct {
 
 var wordRe = regexp.MustCompile(`[\p{L}\p{N}]+`)
 
-func terms(s string) []string { return wordRe.FindAllString(strings.ToLower(s), -1) }
+// terms splits s into lowercase search terms, the same way for documents
+// and queries. A camelCase word also yields its parts ("formatPrice" gives
+// formatprice, format and price), and plurals fold onto their singular, so
+// "price" finds "prices" and "formatPrice".
+func terms(s string) []string {
+	var out []string
+	for _, w := range wordRe.FindAllString(s, -1) {
+		out = append(out, stem(strings.ToLower(w)))
+		if parts := camelParts(w); len(parts) > 1 {
+			for _, p := range parts {
+				out = append(out, stem(strings.ToLower(p)))
+			}
+		}
+	}
+	return out
+}
+
+// camelParts splits w where a lowercase letter is followed by an uppercase one.
+func camelParts(w string) []string {
+	var parts []string
+	start := 0
+	rs := []rune(w)
+	for i := 1; i < len(rs); i++ {
+		if unicode.IsLower(rs[i-1]) && unicode.IsUpper(rs[i]) {
+			parts = append(parts, string(rs[start:i]))
+			start = i
+		}
+	}
+	return append(parts, string(rs[start:]))
+}
+
+// stem folds a regular English plural onto its singular: policies → policy,
+// processes → process, prices → price. Words ending in ss, us or is are left
+// alone (process, status, analysis), and so is anything of three letters or
+// fewer.
+func stem(w string) string {
+	switch {
+	case len(w) <= 3:
+		return w
+	case strings.HasSuffix(w, "ies") && len(w) > 4:
+		return w[:len(w)-3] + "y"
+	case strings.HasSuffix(w, "sses"):
+		return w[:len(w)-2]
+	case strings.HasSuffix(w, "ss"), strings.HasSuffix(w, "us"), strings.HasSuffix(w, "is"):
+		return w
+	case strings.HasSuffix(w, "s"):
+		return w[:len(w)-1]
+	}
+	return w
+}
 
 // stopwords are left out of queries, not of documents: in "what happened
 // in INC-482" only "happened", "inc" and "482" should rank results.
@@ -40,6 +90,7 @@ func init() {
 		can could would will just also very any some all each
 		there's what's it's`) {
 		stopwords[w] = true
+		stopwords[stem(w)] = true // query terms are compared after stemming
 	}
 }
 
