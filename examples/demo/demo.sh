@@ -45,8 +45,9 @@ note "$repo: a monorepo with three services, $(git -C "$repo" rev-list --count H
 note "files teams already keep: CODEOWNERS, AGENTS.md and CLAUDE.md, ADRs, a postmortem, manifests."
 
 step "1. What should an agent know before changing refund.ts?"
-note "One call, about 800 tokens. Every line cites its source; (!) marks a rule that no longer"
-note "matches the repository. --client claude-code leaves out the rules Claude Code loads by itself."
+note "One call, within the default 800-token budget. Every line cites its source, and (!)"
+note "marks a rule that no longer matches the repository. --client claude-code leaves out"
+note "the rules Claude Code already loads by itself."
 show context --client claude-code services/payments/src/refund.ts
 
 step "2. Why do we do it this way?"
@@ -88,4 +89,4 @@ printf '%s\n' "$replies" | grep '"id":3' | sed -e 's/.*"text":"//' -e 's/"}\].*/
 step "Done"
 note "The sample repository is in $repo; try your own questions there, for example:"
 note "  cd $repo && $bin context --index $dir/index.jsonl services/checkout/src/cart.ts"
-note "To use Charthouse on your own repository, see 'Give it to an agent' in README.md."
+note "To use Charthouse on your own repository: README.md, then docs/usage.md."
