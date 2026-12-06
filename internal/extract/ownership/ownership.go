@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"path"
 	"regexp"
@@ -37,7 +38,7 @@ type extractor struct{}
 func New() extract.Extractor { return extractor{} }
 
 func (extractor) Name() string         { return Name }
-func (extractor) Version() int         { return 1 }
+func (extractor) Version() int         { return 2 }
 func (extractor) Phase() extract.Phase { return extract.PhaseKnowledge }
 func (extractor) UsesHistory() bool    { return false }
 func (extractor) Inputs(config.Config) []string {
@@ -96,7 +97,7 @@ func codeowners(in extract.Input, p string, data []byte, out extract.Emitter) {
 		if dialect == "gitlab" {
 			if m := sectionRe.FindStringSubmatch(t); m != nil {
 				section = m[1]
-				defaults = owners(m[2])
+				defaults, _ = owners(m[2])
 				continue
 			}
 		}
@@ -104,7 +105,11 @@ func codeowners(in extract.Input, p string, data []byte, out extract.Emitter) {
 		if pat == "" {
 			continue
 		}
-		l := line{pattern: pat, owners: owners(rest), section: section, n: i + 1}
+		own, bad := owners(rest)
+		if bad > 0 {
+			out.Warn(model.Warning{Path: p, Line: i + 1, Extractor: Name, Message: fmt.Sprintf("skipped %d owner(s) that are not @user, @org/team or an email address", bad)})
+		}
+		l := line{pattern: pat, owners: own, section: section, n: i + 1}
 		if dialect == "gitlab" && strings.HasPrefix(pat, "!") {
 			l.exclude = true
 			l.pattern = strings.TrimPrefix(pat, "!")
@@ -162,19 +167,29 @@ func splitPattern(t string) (string, string) {
 	return b.String(), ""
 }
 
-func owners(rest string) []string {
+// owners returns the owner-shaped tokens of rest, and how many others it
+// skipped. Owners reach agents verbatim, so only @user, @org/team (GitLab:
+// nested groups and @@role) and email addresses pass.
+func owners(rest string) ([]string, int) {
 	if i := strings.Index(rest, " #"); i >= 0 {
 		rest = rest[:i]
 	}
 	var out []string
+	bad := 0
 	for _, f := range strings.Fields(rest) {
 		if strings.HasPrefix(f, "#") {
 			break
 		}
+		if !ownerShape.MatchString(f) {
+			bad++
+			continue
+		}
 		out = append(out, f)
 	}
-	return out
+	return out, bad
 }
+
+var ownerShape = regexp.MustCompile(`^(@@?[A-Za-z0-9][A-Za-z0-9._-]{0,99}(/[A-Za-z0-9._-]{1,100}){0,8}|[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24})$`)
 
 func boolStr(b bool) string {
 	if b {

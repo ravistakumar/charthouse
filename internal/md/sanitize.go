@@ -8,13 +8,23 @@ import (
 // Sanitize removes text an agent should never see as content: HTML
 // comments (an unterminated one hides the rest), control characters
 // (except tab and newline), every Unicode format character (bidi controls,
-// zero-width characters, tag characters) and variation selectors. Runs of spaces collapse to one.
+// zero-width characters, tag characters) and variation selectors. Line and
+// paragraph separators (U+2028, U+2029) become spaces. Runs of spaces
+// collapse to one.
 //
 // Characters are filtered first, then comments are removed in one linear
 // pass that watches its own output, so neither step can assemble a new
 // "<!--" from the pieces the other leaves behind.
 func Sanitize(s string) string {
-	return collapseSpaces(stripComments(filterRunes(s)))
+	return collapseSpaces(Clean(s))
+}
+
+// Clean is Sanitize without collapsing spaces: it keeps a text's layout
+// (indentation, newlines) and removes the same comments and characters. The
+// indexer applies it to every string in the index, whichever extractor
+// produced it.
+func Clean(s string) string {
+	return stripComments(filterRunes(s))
 }
 
 // stripComments removes every "<!--" … "-->" span, and an unterminated one
@@ -46,6 +56,9 @@ func filterRunes(s string) string {
 	for _, r := range s {
 		switch {
 		case r == '\n' || r == '\t':
+		case r == '\u2028' || r == '\u2029':
+			// Line and paragraph separators break lines in many viewers.
+			r = ' '
 		case unicode.Is(unicode.Cf, r), // format: bidi, zero-width, tags, soft hyphen
 			r >= 0xFE00 && r <= 0xFE0F, r >= 0xE0100 && r <= 0xE01EF: // variation selectors
 			continue

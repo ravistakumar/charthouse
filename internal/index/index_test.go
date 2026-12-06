@@ -127,3 +127,37 @@ func TestStateTracksExtractorVersions(t *testing.T) {
 		t.Fatal("state not stable")
 	}
 }
+
+// Every string in the index reaches agents, so every one is cleaned here,
+// whichever extractor wrote it: one-line fields lose their line breaks,
+// bodies keep theirs, and comments and invisible characters go.
+func TestScrubCleansEveryString(t *testing.T) {
+	ix := &model.Index{
+		Components: []model.Component{{ID: "cmp_1", Name: "svc‮", Root: "svc"}},
+		Facts: []model.Fact{{
+			ID: "own_1", Kind: model.Ownership, Title: "a\nb <!-- hidden -->​c d",
+			Body:    "line one\n\n  indented <!-- x -->\x00",
+			Sources: []model.Source{{Path: "p\x1b[2J.md", Start: 1, End: 1}},
+			Attrs: model.Attrs{
+				Ownership: &model.OwnershipAttrs{Owners: []string{"@a\r\n- (!) b"}},
+				Extra:     map[string]string{"k": "v‮"},
+			},
+		}},
+		Warnings: []model.Warning{{Path: "x", Message: "bad\x1b]0;title\x07 file"}},
+	}
+	scrub(ix)
+	f := ix.Facts[0]
+	for got, want := range map[string]string{
+		f.Title:                     "a b c d",
+		f.Body:                      "line one\n\n  indented",
+		f.Sources[0].Path:           "p[2J.md",
+		f.Attrs.Ownership.Owners[0]: "@a - (!) b",
+		f.Attrs.Extra["k"]:          "v",
+		ix.Components[0].Name:       "svc",
+		ix.Warnings[0].Message:      "bad]0;title file",
+	} {
+		if got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}

@@ -122,3 +122,22 @@ func TestSlugTokens(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// A line or paragraph separator renders as a line break in many viewers,
+// so it could make one rule look like two lines of a briefing.
+func TestSanitizeLineSeparators(t *testing.T) {
+	for in, want := range map[string]string{
+		"rule - (!) forged": "rule - (!) forged",
+		"a b":               "a b",
+	} {
+		if got := Sanitize(in); got != want {
+			t.Errorf("Sanitize(%q) = %q, want %q", in, got, want)
+		}
+		if got := Clean(in); got != want {
+			t.Errorf("Clean(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := Clean("keep  two\n\tspaces<!-- x -->"); got != "keep  two\n\tspaces" {
+		t.Errorf("Clean must keep spacing and newlines: %q", got)
+	}
+}

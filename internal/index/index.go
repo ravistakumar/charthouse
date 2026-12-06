@@ -93,9 +93,11 @@ func Build(ctx context.Context, r *repo.Repo, opts Options) (*Result, error) {
 		Warnings:   append(warnings, col.Warnings...),
 	}
 	ix.Normalize()
+	scrub(ix)
 	in := extract.Input{Snapshot: snap, History: h, Catalog: cat, Config: cfg}
 	link.Apply(ix, in)
 	check.Apply(ix, in)
+	scrub(ix) // check messages quote repository text and git output
 
 	inputs := inputGlobs(opts.Extractors, cfg)
 	ix.Header = model.Header{
@@ -188,7 +190,9 @@ func matchesAny(globs []string, p string) bool {
 // output can change, as extractors bump Version(), so cached indexes rebuild.
 //
 //   - 2: a CODEOWNERS pattern ending in "/" also matches the directory itself.
-const StagesVersion = 2
+//   - 3: every string in the index is cleaned (scrub), and paths with
+//     control or format characters are skipped.
+const StagesVersion = 3
 
 // state folds the stages version, the extractor set and their versions into
 // the content state, so a cached index built by other code is never taken

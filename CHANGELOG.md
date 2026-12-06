@@ -7,6 +7,21 @@ may change formats and tools.
 
 ## [Unreleased]
 
+### Security
+
+- Every string in the index now passes the sanitiser, whichever extractor
+  produced it. CODEOWNERS patterns and owners did not, so an HTML comment, a
+  control character (including terminal escape sequences) or invalid UTF-8
+  in a CODEOWNERS file reached briefings, search results and `doctor`
+  output as written. One-line fields also lose any line break, so repository
+  text cannot forge a line of a briefing.
+- The sanitiser turns the line and paragraph separators U+2028 and U+2029
+  into spaces; many viewers show them as line breaks.
+- Files whose path contains control, format or separator characters, or is
+  not valid UTF-8, are not indexed (paths are cited to agents).
+- CODEOWNERS owners must look like `@user`, `@org/team` or an email
+  address; other tokens are skipped with a warning.
+
 ### Fixed
 
 - An `--index` or `--out` path inside the repository now exits 2 (usage

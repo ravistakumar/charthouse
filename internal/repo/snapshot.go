@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Repo is an opened git work tree.
@@ -159,6 +161,14 @@ func (r *Repo) Snapshot(ctx context.Context, ignore []string) (*GitSnapshot, err
 func (s *GitSnapshot) Close() error { return s.root.Close() }
 
 func skipPath(p string, ignore []string) bool {
+	// Paths are cited to agents: one that cannot be shown as plain text on
+	// one line (control, format or separator characters, invalid UTF-8)
+	// could forge a line of output or hide text, so it is not read.
+	if !utf8.ValidString(p) || strings.IndexFunc(p, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || unicode.In(r, unicode.Zl, unicode.Zp)
+	}) >= 0 {
+		return true
+	}
 	base := path.Base(p)
 	// Secrets: compare without case (case-insensitive file systems). The
 	// ignore list below only cuts noise, so it keeps git's exact case.

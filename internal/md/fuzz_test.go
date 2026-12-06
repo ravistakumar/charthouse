@@ -3,6 +3,7 @@ package md
 import (
 	"strings"
 	"testing"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -39,9 +40,16 @@ func FuzzSanitize(f *testing.F) {
 			t.Fatalf("comment opener survived: %q", out)
 		}
 		for _, r := range out {
-			if r == '\u202e' || r == '\u200b' || r == 0x1b {
-				t.Fatalf("invisible or control rune %U survived", r)
+			if (unicode.IsControl(r) && r != '\n' && r != '\t') || unicode.Is(unicode.Cf, r) ||
+				unicode.In(r, unicode.Zl, unicode.Zp) || (r >= 0xFE00 && r <= 0xFE0F) || (r >= 0xE0100 && r <= 0xE01EF) {
+				t.Fatalf("rune %U survived in %q", r, out)
 			}
+		}
+		if strings.Contains(out, "  ") {
+			t.Fatalf("double space survived: %q", out)
+		}
+		if c := Clean(s); strings.Contains(c, "<!--") {
+			t.Fatalf("Clean left a comment opener: %q", c)
 		}
 		if again := Sanitize(out); again != out {
 			t.Fatalf("not idempotent: %q -> %q", out, again)
