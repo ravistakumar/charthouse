@@ -69,7 +69,7 @@ func Serve(ctx context.Context, addr string, h http.Handler, logf func(string, .
 	if err != nil {
 		return err
 	}
-	logf("charthouse: listening on http://%s", ln.Addr())
+	logf("listening on http://%s", ln.Addr())
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
@@ -84,7 +84,7 @@ func Serve(ctx context.Context, addr string, h http.Handler, logf func(string, .
 	if serr := <-errc; serr != nil && !errors.Is(serr, http.ErrServerClosed) && err == nil {
 		err = serr
 	}
-	logf("charthouse: server stopped")
+	logf("server stopped")
 	return err
 }
 

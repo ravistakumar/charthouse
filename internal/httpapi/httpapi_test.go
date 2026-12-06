@@ -414,6 +414,29 @@ func TestCrossOriginRejected(t *testing.T) {
 	wantError(t, w, http.StatusForbidden, "forbidden", "")
 	w = do(t, h, http.MethodPost, "/v1/status", "", map[string]string{"Origin": "https://evil.example"})
 	wantError(t, w, http.StatusForbidden, "forbidden", "")
+	// Reads too: a page in the browser cannot even send a query.
+	for _, hdr := range []map[string]string{
+		{"Sec-Fetch-Site": "cross-site"},
+		{"Sec-Fetch-Site": "same-site"},
+		{"Origin": "https://evil.example"},
+		{"Origin": "null"},
+	} {
+		w = do(t, h, http.MethodGet, "/v1/status", "", hdr)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("GET with %v: status %d, want 403", hdr, w.Code)
+		}
+	}
+	// Same-origin pages, typed URLs and non-browser clients still work.
+	for _, hdr := range []map[string]string{
+		nil,
+		{"Sec-Fetch-Site": "none"},
+		{"Sec-Fetch-Site": "same-origin"},
+		{"Origin": "http://127.0.0.1:7878"},
+	} {
+		if w = do(t, h, http.MethodGet, "/healthz", "", hdr); w.Code != http.StatusOK {
+			t.Errorf("GET with %v: status %d, want 200", hdr, w.Code)
+		}
+	}
 }
 
 func mcpPost(t *testing.T, h http.Handler, target, body string) map[string]any {

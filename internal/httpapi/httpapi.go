@@ -31,6 +31,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -113,6 +114,7 @@ func New(src Source, opts Options) http.Handler {
 		h = bearer(opts.Token, h)
 	}
 	h = cop.Handler(h)
+	h = sameOriginReads(h)
 	h = securityHeaders(h)
 	h = hostCheck(opts.AllowedHosts, h)
 	return h
@@ -133,6 +135,36 @@ func getOnly(f http.HandlerFunc) http.Handler {
 		}
 		f(w, r)
 	})
+}
+
+// sameOriginReads refuses requests a browser marks as coming from another
+// site, whatever the method. http.CrossOriginProtection already covers
+// unsafe methods; this also stops a web page from sending GET queries.
+// Clients that send neither Sec-Fetch-Site nor Origin, such as curl and MCP
+// clients, are not browsers and pass.
+func sameOriginReads(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if crossSite(r) {
+			writeError(w, http.StatusForbidden, CodeForbidden, "cross-origin request refused", "")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func crossSite(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "cross-site", "same-site":
+		return true
+	case "same-origin", "none":
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return false
+	}
+	u, err := url.Parse(origin)
+	return err != nil || u.Host != r.Host
 }
 
 // hostCheck refuses requests whose Host header is not a loopback name or
