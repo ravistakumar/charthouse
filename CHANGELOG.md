@@ -18,6 +18,9 @@ may change formats and tools.
   no component or owner.
 - The HTTP server refuses cross-site browser requests for every method, not
   only for those that change state, as the security policy says.
+- `charthouse mcp` answers every request it has read before it exits, so a
+  session piped in at once (`printf … | charthouse mcp`) is answered. Before,
+  stdin ending dropped the answers still being computed.
 - `charthouse serve` no longer prints "charthouse:" twice, and no longer
   says it is serving before the port is open.
 

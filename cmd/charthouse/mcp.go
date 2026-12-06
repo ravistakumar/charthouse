@@ -2,8 +2,9 @@ package main
 
 import (
 	"fmt"
-
-	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"io"
+	"os"
+	"time"
 
 	"github.com/ravistakumar/charthouse/internal/mcpserver"
 	"github.com/ravistakumar/charthouse/internal/service"
@@ -25,10 +26,17 @@ func cmdMCP(c *cli, args []string) error {
 	}
 	fmt.Fprintf(c.stderr, "charthouse: serving MCP over stdio for %s\n", s.Root())
 	srv := mcpserver.New(s, mcpserver.Options{Client: c.client, Version: version.Version})
-	err = srv.Run(c.ctx, &mcp.StdioTransport{})
+	// Answer everything already read when stdin ends, so a session piped in
+	// at once is answered; 30 s bounds a request that never completes.
+	err = srv.Run(c.ctx, mcpserver.Stdio(os.Stdin, nopCloser{os.Stdout}, 30*time.Second))
 	s.Wait()
 	if c.ctx.Err() != nil {
 		return nil
 	}
 	return err
 }
+
+// nopCloser keeps the session from closing stdout, which the process owns.
+type nopCloser struct{ io.Writer }
+
+func (nopCloser) Close() error { return nil }
