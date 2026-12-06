@@ -197,7 +197,9 @@ func matchesAny(globs []string, p string) bool {
 //   - 5: the sanitiser drops default-ignorable characters and caps runs of
 //     combining marks.
 //   - 6: titles are cut to 512 bytes.
-const StagesVersion = 6
+//   - 7: markdown nesting is capped (md.Parse), which every markdown
+//     extractor reads through.
+const StagesVersion = 7
 
 // state folds the stages version, the extractor set and their versions into
 // the content state, so a cached index built by other code is never taken

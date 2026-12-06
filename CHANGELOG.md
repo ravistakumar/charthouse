@@ -29,6 +29,11 @@ may change formats and tools.
   `GIT_NO_LAZY_FETCH` prevents this only from git 2.44. Every transport,
   including any remote helper the repository's config allows by name, is
   now switched off on each call.
+- A markdown file could stall indexing: the parser's time grows faster
+  than linearly with the depth of nested quotes and lists, and a 1 MiB line
+  of `>` or `- ` took minutes (and `serve` re-indexes on every change). A
+  line's leading run of quote and list markers is now cut to 256 bytes; the
+  worst 1 MiB file parses in under a second.
 - Titles are cut to 512 bytes, and a reverted commit's subject to 200 in
   the revert's title. An ADR or postmortem heading, or a commit subject, of
   any length used to become one line of a briefing whole.

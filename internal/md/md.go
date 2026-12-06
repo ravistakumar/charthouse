@@ -68,10 +68,53 @@ func blankComments(src []byte) []byte {
 	})
 }
 
+// maxPrefix is the longest run of block-quote and list markers, and the
+// indentation between them, kept at the start of a line. Nesting deeper
+// than that needs a longer run on the line itself, so it bounds the depth
+// goldmark sees, whose time grows faster than linearly with depth.
+const maxPrefix = 256
+
+// capNesting cuts each line's leading run of markers and indentation to
+// maxPrefix bytes, keeping the rest of the line and every line break.
+func capNesting(src []byte) []byte {
+	var out []byte // nil until a line needs cutting
+	for i, start := 0, 0; i <= len(src); i++ {
+		if i < len(src) && src[i] != '\n' {
+			continue
+		}
+		line := src[start:i]
+		n := 0
+		for n < len(line) && strings.IndexByte(" \t>-*+.)0123456789", line[n]) >= 0 {
+			n++
+		}
+		if n > maxPrefix && out == nil {
+			out = append(make([]byte, 0, len(src)), src[:start]...)
+		}
+		if out != nil {
+			if n > maxPrefix {
+				out = append(out, line[:maxPrefix]...)
+				out = append(out, ' ')
+				out = append(out, line[n:]...)
+			} else {
+				out = append(out, line...)
+			}
+			if i < len(src) {
+				out = append(out, '\n')
+			}
+		}
+		start = i + 1
+	}
+	if out == nil {
+		return src
+	}
+	return out
+}
+
 // Parse splits src into units.
 func Parse(src []byte) Doc {
 	src = Normalize(src)
 	front, body, bodyLine := ParseFront(src)
+	body = capNesting(body)
 	doc := Doc{Front: front, BodyLine: bodyLine}
 	starts := lineStarts(body)
 	line := func(off int) int {
