@@ -41,8 +41,9 @@ If something is unclear, ask in the issue or pull request instead of guessing.
 - Extractors read only their declared inputs and never set `Links` or `Checks`.
 - Repository text is untrusted: sanitise it, keep it quoted and cited.
 - Checks favour precision: add a look-alike test that must not fire.
-- When an extractor's output changes, bump its `Version()` (the cache is
-  keyed on it).
+- When an extractor's output changes, bump its `Version()`; when the link
+  or check stages or `internal/scope` change what is indexed, bump
+  `index.StagesVersion`. The cache is keyed on both.
 
 ## Do not
 

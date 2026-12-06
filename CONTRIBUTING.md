@@ -99,8 +99,10 @@ same standard as any other.
   revert.
 - Commit messages start with a type and say what changed for users:
   `feat: …`, `fix: …`, `docs: …`, `test: …`, `refactor: …`.
-- If an extractor's output changes, bump its `Version()`. The index cache is
-  keyed on extractor versions, so this is what makes existing caches rebuild.
+- If an extractor's output changes, bump its `Version()`; if the link or
+  check stages or `internal/scope` change what is indexed, bump
+  `index.StagesVersion`. The index cache is keyed on both, so this is what
+  makes existing caches rebuild.
 - `make check` must pass; CI runs the same target on Linux and macOS.
 - Report security issues privately ([`SECURITY.md`](SECURITY.md)), not in an
   issue or pull request.

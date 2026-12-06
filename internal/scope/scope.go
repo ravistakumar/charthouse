@@ -78,14 +78,13 @@ func MatchAny(s model.Scope, path string) (bool, int) {
 
 // compileGitignore handles CODEOWNERS patterns: a leading or inner slash
 // anchors to base; otherwise the pattern matches at any depth; a trailing
-// slash means a directory subtree; a pattern also matches everything under
+// slash means a directory and its subtree; a pattern also matches everything under
 // a directory it names.
 func compileGitignore(expr, prefix, base string) (*Matcher, error) {
 	e := strings.TrimSpace(expr)
 	if e == "" {
 		return nil, fmt.Errorf("scope: empty pattern")
 	}
-	dirOnly := strings.HasSuffix(e, "/")
 	e = strings.TrimSuffix(e, "/")
 	anchored := strings.HasPrefix(e, "/") || strings.Contains(strings.TrimPrefix(e, "/"), "/")
 	e = strings.TrimPrefix(e, "/")
@@ -101,11 +100,12 @@ func compileGitignore(expr, prefix, base string) (*Matcher, error) {
 	} else {
 		re = `^` + regexp.QuoteMeta(prefix) + `(?:.*/)?` + body
 	}
-	if dirOnly {
-		re += `/.*$`
-	} else {
-		re += `(?:/.*)?$`
-	}
+	// A trailing slash means "this directory": everything under it, and the
+	// directory itself, so that asking for the owners of packages/money
+	// finds "/packages/money/". Paths carry no trailing slash, so a file
+	// with the same name as the directory would match too; that is rare
+	// enough to accept.
+	re += `(?:/.*)?$`
 	r, err := regexp.Compile(re)
 	if err != nil {
 		return nil, err

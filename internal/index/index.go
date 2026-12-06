@@ -183,11 +183,20 @@ func matchesAny(globs []string, p string) bool {
 	return false
 }
 
-// state folds the extractor set and versions into the content state, so a
-// cached index built by other extractors is never taken for a current one.
+// StagesVersion versions what the link and check stages and pattern
+// matching (internal/scope) write into the index. Bump it whenever their
+// output can change, as extractors bump Version(), so cached indexes rebuild.
+//
+//   - 2: a CODEOWNERS pattern ending in "/" also matches the directory itself.
+const StagesVersion = 2
+
+// state folds the stages version, the extractor set and their versions into
+// the content state, so a cached index built by other code is never taken
+// for a current one.
 func state(content string, xs []extract.Extractor) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "content %s\n", content)
+	fmt.Fprintf(h, "stages %d\n", StagesVersion)
 	var names []string
 	for _, x := range xs {
 		names = append(names, fmt.Sprintf("%s@%d", x.Name(), x.Version()))

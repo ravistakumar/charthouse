@@ -25,6 +25,9 @@ func TestGithubPatterns(t *testing.T) {
 		{"*.js", "a/b.ts", false},
 		{"/build/", "build/x", true},
 		{"/build/", "src/build/x", false},
+		{"/build/", "build", true}, // the directory itself, as in "owners build"
+		{"/build/", "builder", false},
+		{"/packages/money/", "packages/money", true},
 		{"build/", "src/build/x", true}, // a trailing slash alone does not anchor
 		{"docs/*", "docs/a", true},
 		{"docs/*", "docs/a/b", true}, // matches docs/a, a directory, and everything under it

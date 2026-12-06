@@ -9,6 +9,10 @@ may change formats and tools.
 
 ### Fixed
 
+- `owners` and briefings for a directory now use the CODEOWNERS line for that
+  directory. `charthouse owners packages/money` gave the owner of `*`,
+  because `/packages/money/` matched only the files under it. Cached indexes
+  rebuild: the cache key now also covers the link and check stages.
 - Rules marked `(!)` now rank right after MUST rules in a briefing. They
   used to sort with ordinary rules by scope, so a stale rule in a root file
   was often left for a later page that agents never ask for.

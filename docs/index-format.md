@@ -17,9 +17,10 @@ One JSON object per line, LF line endings, in this order:
 {"type":"warning",…}     sorted by (path, line, extractor, message)
 ```
 
-- `state` hashes the indexed inputs' contents and the name and version of
-  every extractor, so a cached index is checked against the work tree, and
-  an index built by an older extractor is never reused.
+- `state` hashes the indexed inputs' contents, the name and version of
+  every extractor, and the version of the link and check stages, so a cached
+  index is checked against the work tree, and an index built by older code
+  is never reused.
 - `no_history` is present, and true, when the history pass was skipped with
   `--no-history`. Such an index is only reused by another run that skips
   history.

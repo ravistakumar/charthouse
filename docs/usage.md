@@ -242,7 +242,7 @@ Several paths at once give one section per path:
 ```console
 $ charthouse context --kinds convention,ownership services/checkout/src/cart.ts packages/money
 # packages/money, services/checkout/src/cart.ts
-- packages/money: @acme/money (package) · owners: @acme/core (.github/CODEOWNERS:2)
+- packages/money: @acme/money (package) · owners: @acme/core, @acme/payments (.github/CODEOWNERS:6)
 - services/checkout/src/cart.ts: checkout (service) · owners: @acme/checkout (.github/CODEOWNERS:5)
 
 Conventions
@@ -296,7 +296,7 @@ match in each section, combined across sections.
 ```console
 $ charthouse owners services/payments/src/refund.ts packages/money docs/adr/0007-idempotency-keys.md
 services/payments/src/refund.ts: @acme/payments (.github/CODEOWNERS:4)
-packages/money: @acme/core (.github/CODEOWNERS:2)
+packages/money: @acme/core @acme/payments (.github/CODEOWNERS:6)
 docs/adr/0007-idempotency-keys.md: @acme/architects (.github/CODEOWNERS:7)
 ```
 
@@ -473,13 +473,14 @@ $ charthouse owners --json packages/money
   {
     "path": "packages/money",
     "owners": [
-      "@acme/core"
+      "@acme/core",
+      "@acme/payments"
     ],
     "sources": [
       {
         "path": ".github/CODEOWNERS",
-        "start": 2,
-        "end": 2,
+        "start": 6,
+        "end": 6,
         "commit": "c8e766d3a76742dbeee95c1792d2400b7535ddcb",
         "date": "2026-04-06"
       }
