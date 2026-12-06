@@ -183,7 +183,10 @@ func TestGitReachesNoRemote(t *testing.T) {
 	src.Commit("init", gittest.Day(2026, 1, 1))
 	r := gittest.New(t)
 	r.Git("config", "protocol.file.allow", "always")
-	if _, err := repo.Git(ctx, r.Dir, "ls-remote", "file://"+src.Dir); err == nil || !strings.Contains(err.Error(), "not allowed") {
-		t.Fatalf("ls-remote of a file:// URL: err = %v", err)
+	r.Git("config", "protocol.zz.allow", "always") // a remote helper, git-remote-zz
+	for _, url := range []string{"file://" + src.Dir, "zz::x"} {
+		if _, err := repo.Git(ctx, r.Dir, "ls-remote", url); err == nil || !strings.Contains(err.Error(), "not allowed") {
+			t.Errorf("ls-remote %s: err = %v", url, err)
+		}
 	}
 }

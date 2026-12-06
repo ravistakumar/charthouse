@@ -26,8 +26,9 @@ may change formats and tools.
 - Git calls cannot reach a remote. In a partial clone, git fetches missing
   objects on demand from the remote the repository's own config names,
   through the transport command that config may set (`core.sshCommand`);
-  `GIT_NO_LAZY_FETCH` prevents this only from git 2.44. Every transport is
-  now switched off on each call, whatever the repository's config allows.
+  `GIT_NO_LAZY_FETCH` prevents this only from git 2.44. Every transport,
+  including any remote helper the repository's config allows by name, is
+  now switched off on each call.
 - A reverted commit's subject is cut to 200 bytes in the revert's title; a
   commit message of any length used to be quoted whole.
 - An index read from the cache or from `--index` passes the sanitiser

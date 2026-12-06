@@ -21,7 +21,8 @@ var Timeout = 30 * time.Second
 // missing objects from a remote its own config names, with a transport
 // command (core.sshCommand) its config sets. GIT_NO_LAZY_FETCH covers that
 // only from git 2.44. A -c flag outranks the repository's own
-// protocol.<name>.allow.
+// protocol.<name>.allow for these names; Git overrides any other name the
+// repository's config allows.
 var hardening = []string{
 	"-c", "protocol.allow=never",
 	"-c", "protocol.file.allow=never",
@@ -30,6 +31,9 @@ var hardening = []string{
 	"-c", "protocol.http.allow=never",
 	"-c", "protocol.https.allow=never",
 	"-c", "protocol.ext.allow=never",
+	"-c", "protocol.ftp.allow=never",
+	"-c", "protocol.ftps.allow=never",
+	"-c", "protocol.fd.allow=never",
 	"-c", "core.fsmonitor=false",
 	"-c", "core.quotepath=false",
 	"-c", "log.showSignature=false",
@@ -45,8 +49,10 @@ var hardening = []string{
 // repository (an archive, a shared disk, a CI cache). Besides the flags
 // above, every filter driver it defines is switched off for the call, since
 // git status runs a driver's clean command on files whose index entry looks
-// stale. The overrides go through GIT_CONFIG_COUNT, which, unlike -c, takes
-// any driver name literally.
+// stale, and so is every protocol it allows by name (protocol.<name>.allow
+// outranks protocol.allow, and a name may be a remote helper's). The
+// overrides go through GIT_CONFIG_COUNT, which, unlike -c, takes any name
+// literally.
 func Git(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	return GitInput(ctx, dir, nil, args...)
 }
@@ -57,11 +63,11 @@ func GitInput(ctx context.Context, dir string, stdin []byte, args ...string) ([]
 	defer cancel()
 	env := baseEnv()
 	if len(args) > 0 && args[0] != "version" && args[0] != "config" {
-		drivers, err := filterDrivers(ctx, dir)
+		drivers, protocols, err := untrusted(ctx, dir)
 		if err != nil {
 			return nil, err
 		}
-		env = withConfig(env, drivers)
+		env = withConfig(env, drivers, protocols)
 	}
 	return run(ctx, dir, env, stdin, args)
 }
@@ -76,47 +82,59 @@ func baseEnv() []string {
 	)
 }
 
-// filterDrivers lists the filter drivers that git config defines for dir,
-// from any scope. Reading config runs nothing.
-func filterDrivers(ctx context.Context, dir string) ([]string, error) {
-	out, err := run(ctx, dir, baseEnv(), nil, []string{"config", "-z", "--get-regexp", `^filter\.`})
+// untrusted lists the filter drivers and the protocols named in
+// protocol.<name>.allow that git config defines for dir, from any scope.
+// Reading config runs nothing.
+func untrusted(ctx context.Context, dir string) (drivers, protocols []string, err error) {
+	out, err := run(ctx, dir, baseEnv(), nil, []string{"config", "-z", "--get-regexp", `^(filter|protocol)\.`})
 	if err != nil {
 		var x *exec.ExitError
 		if errors.As(err, &x) && x.ExitCode() == 1 {
-			return nil, nil // no filter.* keys
+			return nil, nil, nil // no such keys
 		}
-		return nil, err
+		return nil, nil, err
 	}
 	seen := map[string]bool{}
-	var names []string
 	for _, entry := range strings.Split(string(out), "\x00") {
 		key, _, _ := strings.Cut(entry, "\n")
 		i := strings.LastIndexByte(key, '.')
-		if !strings.HasPrefix(key, "filter.") || i <= len("filter.") {
+		section, _, _ := strings.Cut(key, ".")
+		if i <= len(section)+1 || seen[key[:i]] {
 			continue
 		}
-		if name := key[len("filter."):i]; !seen[name] {
-			seen[name] = true
-			names = append(names, name)
+		seen[key[:i]] = true
+		switch name := key[len(section)+1 : i]; section {
+		case "filter":
+			drivers = append(drivers, name)
+		case "protocol":
+			protocols = append(protocols, name)
 		}
 	}
-	return names, nil
+	return drivers, protocols, nil
 }
 
-// withConfig appends config entries that switch off each filter driver,
-// after any GIT_CONFIG_COUNT entries the environment already has.
-func withConfig(env []string, drivers []string) []string {
-	if len(drivers) == 0 {
+// withConfig appends config entries that switch off each filter driver and
+// each named protocol, after any GIT_CONFIG_COUNT entries the environment
+// already has.
+func withConfig(env []string, drivers, protocols []string) []string {
+	var kvs [][2]string
+	for _, d := range drivers {
+		for _, kv := range [][2]string{{"clean", ""}, {"smudge", ""}, {"process", ""}, {"required", "false"}} {
+			kvs = append(kvs, [2]string{"filter." + d + "." + kv[0], kv[1]})
+		}
+	}
+	for _, p := range protocols {
+		kvs = append(kvs, [2]string{"protocol." + p + ".allow", "never"})
+	}
+	if len(kvs) == 0 {
 		return env
 	}
 	n, _ := strconv.Atoi(os.Getenv("GIT_CONFIG_COUNT"))
-	for _, d := range drivers {
-		for _, kv := range [][2]string{{"clean", ""}, {"smudge", ""}, {"process", ""}, {"required", "false"}} {
-			env = append(env,
-				fmt.Sprintf("GIT_CONFIG_KEY_%d=filter.%s.%s", n, d, kv[0]),
-				fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n, kv[1]))
-			n++
-		}
+	for _, kv := range kvs {
+		env = append(env,
+			fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", n, kv[0]),
+			fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n, kv[1]))
+		n++
 	}
 	return append(env, fmt.Sprintf("GIT_CONFIG_COUNT=%d", n))
 }
