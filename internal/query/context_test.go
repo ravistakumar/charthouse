@@ -1,6 +1,7 @@
 package query
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -213,5 +214,36 @@ func TestCitesSkipsRangesInsideEarlierOnes(t *testing.T) {
 	g := &model.Fact{Sources: []model.Source{{Path: "a.md", Start: 2, End: 2}, {Path: "a.md", Start: 9, End: 9}, {Path: "b.md", Start: 1, End: 1}}}
 	if got, want := cites(g), "a.md:2; a.md:9; +1 more"; got != want {
 		t.Errorf("cites = %q, want %q", got, want)
+	}
+}
+
+// The budget holds within a section, not only between sections, and a
+// section the budget left out entirely is not sent back to the same offset.
+func TestContextBudgetIsTight(t *testing.T) {
+	st := sampleStore(t)
+	ix := st.Index()
+	for i := range 12 {
+		ix.Facts = append(ix.Facts, conv(fmt.Sprintf("cnv_x%02d", i), fmt.Sprintf("Rule number %02d keeps the payments service tidy and well documented.", i), "", model.DirScope("services/payments"), "services/payments/AGENTS.md", 10+i))
+	}
+	ix.Normalize()
+	st, err := store.New(ix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tokens := range []int{200, 300, 500} {
+		got := Context(st, ContextRequest{Paths: []string{"services/payments/src/refund.ts"}, MaxTokens: tokens})
+		// The body is everything but the footer lines and the trust line.
+		var lines []string
+		for _, l := range strings.Split(got, "\n") {
+			if !strings.Contains(l, ": call again with") && l != TrustLine {
+				lines = append(lines, l)
+			}
+		}
+		if n := len(strings.TrimSpace(strings.Join(lines, "\n"))); n > tokens*4 {
+			t.Errorf("max_tokens %d: body is %d bytes, over %d:\n%s", tokens, n, tokens*4, got)
+		}
+		if strings.Contains(got, "offset 0.") {
+			t.Errorf("max_tokens %d: footer sends the caller back to offset 0:\n%s", tokens, got)
+		}
 	}
 }

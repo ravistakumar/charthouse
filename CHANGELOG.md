@@ -18,6 +18,11 @@ may change formats and tools.
   no component or owner.
 - The HTTP server refuses cross-site browser requests for every method, not
   only for those that change state, as the security policy says.
+- `max_tokens` is now a hard limit on a briefing's body. One section could
+  overrun it by its whole length (950 bytes of body for a budget of 800).
+  A section the budget left out entirely now suggests a larger `max_tokens`
+  or `kinds`, instead of "call again with offset 0", which returned the same
+  briefing.
 - `charthouse index --no-history` no longer leaves a cached index that later
   runs reuse without the history facts (reverts, co-change). The index
   header records `no_history`, and only a run that also skips history reuses

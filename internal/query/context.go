@@ -204,15 +204,19 @@ func Context(st *store.Store, req ContextRequest) string {
 		}
 		var lines []string
 		shown := 0
+		// used counts what this section would add, since its lines are
+		// written only after the loop.
+		used := b.Len() + len("\n"+s.title+"\n")
 		for _, it := range items {
 			if shown >= s.cap || full {
 				break
 			}
-			if b.Len()+len(it.text)+len(s.title)+4 > budget {
+			if used+len(it.text)+1 > budget {
 				full = true
 				break
 			}
 			lines = append(lines, it.text)
+			used += len(it.text) + 1
 			shown++
 		}
 		if len(lines) > 0 || len(s.extra) > 0 {
@@ -230,7 +234,13 @@ func Context(st *store.Store, req ContextRequest) string {
 			if rest == 1 {
 				name = s.one
 			}
-			footers = append(footers, fmt.Sprintf("%d more %s: call again with offset %d.", rest, name, req.Offset+shown))
+			if shown == 0 {
+				// The budget ran out before this section: the same offset
+				// would show the same thing.
+				footers = append(footers, fmt.Sprintf("%d more %s: call again with a larger max_tokens, or with kinds %s.", rest, name, s.one))
+			} else {
+				footers = append(footers, fmt.Sprintf("%d more %s: call again with offset %d.", rest, name, req.Offset+shown))
+			}
 		}
 	}
 	if !shownAny && !described && b.Len() == headingOnly {
