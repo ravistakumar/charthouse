@@ -4,8 +4,8 @@ payments (service) · owners: @acme/payments (.github/CODEOWNERS:4)
 Conventions
 - Every payment mutation MUST carry an idempotency key. (services/payments/AGENTS.md:3)
 - MUST use the Money type for amounts, never float. (docs/style.md:5)
-- Use pnpm for all package scripts. (AGENTS.md:7)
 - (!) "Use the helpers in `src/legacy/money` for currency math": src/legacy/money is gone; moved to packages/money in c838c88 (CONTRIBUTING.md:9)
+- Use pnpm for all package scripts. (AGENTS.md:7)
 - 1 rule from CLAUDE.md is already loaded by your client; not repeated.
 
 Decisions

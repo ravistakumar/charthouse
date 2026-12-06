@@ -2,7 +2,8 @@
 // paths they are about to touch, and search results.
 //
 // A briefing holds only what applies to the given paths, ranks it (must
-// rules first, then the narrowest scope, ties by source position so output
+// rules first, then rules marked "(!)" so a stale rule is not left on a
+// later page, then the narrowest scope, ties by source position so output
 // is stable), caps each section, fits a token budget, and cites every line.
 // Lines whose facts carry checks are marked "(!)". Superseded decisions are
 // never shown in briefings, nor are repo-wide decisions that no link ties to
@@ -46,6 +47,7 @@ const TrustLine = "Where a line disagrees with the code, trust the code and say 
 type item struct {
 	text  string
 	must  bool
+	stale bool // the fact carries checks: shown "(!)"
 	spec  int
 	date  string
 	src   model.Source
@@ -136,7 +138,7 @@ func Context(st *store.Store, req ContextRequest) string {
 					continue
 				}
 			}
-			conv.items = append(conv.items, item{text: convention(f), must: f.Severity == model.Must, spec: spec, src: first(f), id: f.ID})
+			conv.items = append(conv.items, item{text: convention(f), must: f.Severity == model.Must, stale: len(f.Checks) > 0, spec: spec, src: first(f), id: f.ID})
 		case model.Decision:
 			if f.Status == model.Superseded || f.Status == model.Deprecated {
 				continue
@@ -160,7 +162,7 @@ func Context(st *store.Store, req ContextRequest) string {
 		}
 	}
 	slices.SortFunc(conv.items, func(a, b item) int {
-		return cmp.Or(boolCmp(b.must, a.must), cmp.Compare(b.spec, a.spec), cmp.Compare(a.src.Path, b.src.Path), cmp.Compare(a.src.Start, b.src.Start), cmp.Compare(a.id, b.id))
+		return cmp.Or(boolCmp(b.must, a.must), boolCmp(b.stale, a.stale), cmp.Compare(b.spec, a.spec), cmp.Compare(a.src.Path, b.src.Path), cmp.Compare(a.src.Start, b.src.Start), cmp.Compare(a.id, b.id))
 	})
 	slices.SortFunc(dec.items, func(a, b item) int {
 		return cmp.Or(cmp.Compare(b.spec, a.spec), cmp.Compare(b.date, a.date), cmp.Compare(a.id, b.id))

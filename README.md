@@ -55,8 +55,8 @@ Conventions
 - Database migrations are append-only; never edit a merged migration. (services/payments/AGENTS.md:4)
 - Payments: MUST use the Money type for amounts, never float. (docs/style.md:5)
 - (!) "Install dependencies with `npm install`": rule says npm, but the lockfile is pnpm-lock.yaml (pnpm) (CONTRIBUTING.md:5)
-- Setup: Local overrides go in `local.settings.json`, which git ignores. (CONTRIBUTING.md:6)
 - (!) "Use the helpers in `src/legacy/money` for currency math": "src/legacy/money" is gone; moved to packages/money in c838c88 (CONTRIBUTING.md:10)
+- (!) "Run `make lint-legacy` before a release": "make lint-legacy": no target lint-legacy in Makefile (CONTRIBUTING.md:12)
 - 5 rules from CLAUDE.md and AGENTS.md are already loaded by your client; not repeated.
 
 Decisions
@@ -80,7 +80,7 @@ Where a line disagrees with the code, trust the code and say so.
 This is the sample repository in [`internal/fixture`](internal/fixture); the
 output above is pinned by a golden test
 ([`cmd/charthouse/testdata/refund.golden`](cmd/charthouse/testdata/refund.golden)).
-The two `(!)` lines are rules that no longer match the repository, and the
+The three `(!)` lines are rules that no longer match the repository, and the
 last-but-one convention line counts rules that Claude Code already loads by
 itself.
 

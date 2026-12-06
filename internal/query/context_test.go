@@ -247,3 +247,26 @@ func TestContextBudgetIsTight(t *testing.T) {
 		}
 	}
 }
+
+// A rule that no longer matches the repository is the line an agent most
+// needs to see, so it must not fall off the first page behind ordinary
+// rules with a narrower scope.
+func TestContextStaleRulesRankAfterMustBeforeTheRest(t *testing.T) {
+	stale := conv("cnv_stale", "Use the helpers in `src/legacy/money`.", "", model.RepoWide(), "CONTRIBUTING.md", 9)
+	stale.Checks = []model.Check{{Code: model.DeadPath, Message: "gone"}}
+	ix := &model.Index{Facts: []model.Fact{
+		conv("cnv_scoped", "Scoped ordinary rule.", "", model.DirScope("svc"), "svc/AGENTS.md", 2),
+		conv("cnv_must", "Root rule that MUST hold.", model.Must, model.RepoWide(), "AGENTS.md", 3),
+		stale,
+	}}
+	ix.Normalize()
+	st, err := store.New(ix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Context(st, ContextRequest{Paths: []string{"svc/a.go"}})
+	must, bang, scoped := strings.Index(got, "MUST hold"), strings.Index(got, "(!)"), strings.Index(got, "Scoped ordinary")
+	if must < 0 || bang < 0 || scoped < 0 || !(must < bang && bang < scoped) {
+		t.Errorf("want must, then (!), then the scoped rule:\n%s", got)
+	}
+}

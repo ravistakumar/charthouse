@@ -9,6 +9,9 @@ may change formats and tools.
 
 ### Fixed
 
+- Rules marked `(!)` now rank right after MUST rules in a briefing. They
+  used to sort with ordinary rules by scope, so a stale rule in a root file
+  was often left for a later page that agents never ask for.
 - A list item keeps the line that introduces its list, or else its section
   heading, so a rule such as "Adding an exported identifier" listed under
   "The following are not breaking:" is no longer shown as an instruction.
