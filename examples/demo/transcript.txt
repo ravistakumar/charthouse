@@ -1,6 +1,6 @@
 
 == Build
-charthouse 88191ab
+charthouse 2bd17c7
 
 == Create the sample repository
 /tmp/charthouse-demo/acme-shop: a monorepo with three services, 20 commits of history, and the
