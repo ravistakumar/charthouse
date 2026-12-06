@@ -1,0 +1,107 @@
+[
+  {
+    "_meta": {
+      "anthropic/alwaysLoad": true
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Team conventions, architecture decisions (ADRs), code owners, dependents and past incidents that apply to specific files. Call before editing or reviewing code: pass the paths you will touch and get a short, cited briefing of what the code does not tell you. Each line cites file:line or a commit; lines marked (!) may be outdated. Read-only.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "kinds": {
+          "items": {
+            "enum": [
+              "decision",
+              "convention",
+              "ownership",
+              "dependency",
+              "incident"
+            ]
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "max_tokens": {
+          "default": 800,
+          "maximum": 4000,
+          "minimum": 200,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "paths": {
+          "description": "Files or directories you are about to read or change.",
+          "items": {
+            "maxLength": 512,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "paths"
+      ],
+      "type": "object"
+    },
+    "name": "charthouse_context"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Keyword search over this repository's conventions and rules, ADRs and design decisions, CODEOWNERS and ownership, service dependencies, postmortems and incidents. Use for 'why do we…', 'is there a rule about…', 'who owns…', 'what happened in INC-…'. Returns ranked one-line results with sources; superseded decisions are labelled. Not a code search.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "kinds": {
+          "items": {
+            "enum": [
+              "decision",
+              "convention",
+              "ownership",
+              "dependency",
+              "incident"
+            ]
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "limit": {
+          "default": 8,
+          "maximum": 25,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "paths": {
+          "items": {
+            "maxLength": 512,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "query": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "charthouse_search"
+  }
+]

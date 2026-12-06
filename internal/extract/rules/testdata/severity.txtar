@@ -1,0 +1,13 @@
+-- AGENTS.md --
+- You MUST run lint.
+- Never push to main.
+- DO NOT edit generated files.
+- Do not use globals.
+- Don't log tokens.
+- ALWAYS add tests.
+- Keep tests fast; never sleep.
+- Changes MUST NOT break the API.
+- Prefer composition.
+- Commits must be signed.
+- Avoid MUSTARD naming.
+- Use the NEVERMIND flag.

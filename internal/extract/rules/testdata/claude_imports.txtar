@@ -1,0 +1,30 @@
+-- CLAUDE.md --
+@AGENTS.md
+@docs/conventions.md
+
+See @missing.md and @~/.claude/personal.md for more.
+
+Also read @README.md.
+
+- Root rule from CLAUDE.
+-- .claude/CLAUDE.md --
+@../AGENTS.md
+-- AGENTS.md --
+- Agents rule.
+-- docs/conventions.md --
+@../STYLE.md
+
+- Conventions rule.
+-- STYLE.md --
+- Style rule.
+
+@docs/conventions.md
+@CONTRIBUTING.md
+-- CONTRIBUTING.md --
+- Contributing rule.
+-- services/x/AGENTS.md --
+- Not imported.
+-- services/x/CLAUDE.md --
+@AGENTS.md
+-- README.md --
+- Readme is not an input.

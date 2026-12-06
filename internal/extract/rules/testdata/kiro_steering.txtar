@@ -1,0 +1,18 @@
+-- .kiro/steering/product.md --
+- Keep the product name in sentence case.
+-- .kiro/steering/tech.md --
+---
+inclusion: always
+---
+- Use Postgres for persistence.
+-- .kiro/steering/api.md --
+---
+inclusion: fileMatch
+fileMatchPattern: "app/api/**/*"
+---
+- Version every endpoint.
+-- .kiro/steering/release.md --
+---
+inclusion: manual
+---
+- Tag releases from main only.

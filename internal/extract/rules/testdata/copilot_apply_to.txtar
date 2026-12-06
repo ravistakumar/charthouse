@@ -1,0 +1,17 @@
+-- .github/copilot-instructions.md --
+- Use conventional commits.
+-- .github/instructions/ts.instructions.md --
+---
+applyTo: "**/*.tsx,**/*.ts"
+---
+- Prefer interfaces over type aliases.
+-- .github/instructions/all.instructions.md --
+---
+applyTo: "**"
+---
+- Keep comments in English.
+-- .github/instructions/deep/py.instructions.md --
+---
+applyTo: "**/*.py"
+---
+- Use type hints.

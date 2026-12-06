@@ -1,0 +1,16 @@
+-- .claude/rules/api.md --
+---
+paths:
+  - "src/api/**/*.ts"
+  - "lib/**"
+---
+# API rules
+
+- Return typed errors.
+-- .claude/rules/general.md --
+- Run the formatter before committing.
+-- .claude/rules/sub/docs.md --
+---
+paths: docs/**
+---
+- Wrap prose at 80 columns.

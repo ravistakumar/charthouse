@@ -1,0 +1,9 @@
+-- .gitlab/CODEOWNERS --
+* @core
+
+[Docs] @writers
+/docs/
+!/docs/internal/
+
+^[Optional][2] @reviewers
+*.md

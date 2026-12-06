@@ -1,0 +1,31 @@
+log4brains: date-named files (YYYYMMDD-slug.md), front matter date and tags,
+"- Status:" lines, "Decision Outcome" section.
+-- docs/adr/20240115-use-log4brains.md --
+---
+date: 2024-01-15
+tags: [docs, tooling]
+---
+# Use Log4brains to manage the ADRs
+
+- Status: superseded by [20240301-use-plain-madr](20240301-use-plain-madr.md)
+- Deciders: alice
+
+## Context and Problem Statement
+
+We want to publish our ADRs.
+
+## Decision Outcome
+
+Chosen option: "Log4brains", because it publishes a static site.
+-- docs/adr/20240301-use-plain-madr.md --
+---
+tags: [docs]
+---
+# Use plain MADR
+
+- Status: accepted
+- Date: 2024-03-01
+
+## Decision Outcome
+
+Chosen option: plain MADR files.

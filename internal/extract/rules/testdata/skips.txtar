@@ -1,0 +1,33 @@
+-- AGENTS.md --
+# Rules you must follow
+
+Intro paragraph about the project.
+
+```sh
+# you must run this
+make never
+```
+
+| Rule | Must |
+|------|------|
+| a    | b    |
+
+[Guide](https://example.com/guide)
+
+https://example.com/always
+
+@CONTRIBUTING.md
+
+- Setup:
+  - Use Go 1.26.
+  - Run make.
+
+- ok
+
+- [Docs](https://example.com/docs)
+
+- Use the linter.
+
+You should run make before pushing.
+-- CONTRIBUTING.md --
+Thanks for helping out.

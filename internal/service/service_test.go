@@ -1,0 +1,132 @@
+package service_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ravistakumar/charthouse/internal/model"
+	"github.com/ravistakumar/charthouse/internal/repo/gittest"
+	"github.com/ravistakumar/charthouse/internal/service"
+)
+
+func newRepo(t *testing.T) *gittest.R {
+	r := gittest.New(t)
+	r.Write(".github/CODEOWNERS", "/services/payments/ @acme/payments\n")
+	r.Write("services/payments/a.ts", "x\n")
+	r.Commit("init", gittest.Day(2026, 1, 5))
+	return r
+}
+
+func owners(t *testing.T, s *service.Service, path string) string {
+	t.Helper()
+	st, err := s.Store(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, _ := st.Owners(path)
+	return strings.Join(o, ",")
+}
+
+func TestRefusesIndexInsideRepo(t *testing.T) {
+	r := newRepo(t)
+	_, err := service.New(context.Background(), r.Dir, service.Options{IndexPath: filepath.Join(r.Dir, ".charthouse", "index.jsonl")})
+	if !errors.Is(err, service.ErrInsideRepo) {
+		t.Fatalf("got %v, want ErrInsideRepo", err)
+	}
+	if err := service.WriteIndex(r.Dir, filepath.Join(r.Dir, "x.jsonl"), &model.Index{}); !errors.Is(err, service.ErrInsideRepo) {
+		t.Fatalf("WriteIndex: got %v", err)
+	}
+}
+
+func TestCachesOutsideRepoAndReloads(t *testing.T) {
+	r := newRepo(t)
+	idx := filepath.Join(t.TempDir(), "c", "index.jsonl")
+	ctx := context.Background()
+	s, err := service.New(ctx, r.Dir, service.Options{IndexPath: idx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := owners(t, s, "services/payments/a.ts"); got != "@acme/payments" {
+		t.Fatalf("owners = %q", got)
+	}
+	st, _ := s.Status(ctx)
+	if st.IndexPath != idx {
+		t.Fatalf("index path = %q, want %q", st.IndexPath, idx)
+	}
+	before, err := os.ReadFile(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A second service reuses the cache and leaves it as it was.
+	s2, err := service.New(ctx, r.Dir, service.Options{IndexPath: idx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := owners(t, s2, "services/payments/a.ts"); got != "@acme/payments" {
+		t.Fatalf("reloaded owners = %q", got)
+	}
+	after, _ := os.ReadFile(idx)
+	if string(before) != string(after) {
+		t.Fatal("cache rewritten on reload")
+	}
+	if _, err := os.Stat(filepath.Join(r.Dir, ".charthouse")); !os.IsNotExist(err) {
+		t.Fatal("wrote inside the repo")
+	}
+}
+
+func TestRefreshesOnEdit(t *testing.T) {
+	r := newRepo(t)
+	ctx := context.Background()
+	s, err := service.New(ctx, r.Dir, service.Options{NoCache: true, Interval: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := owners(t, s, "services/payments/a.ts"); got != "@acme/payments" {
+		t.Fatalf("owners = %q", got)
+	}
+	// Uncommitted edit: picked up without a commit.
+	r.Write(".github/CODEOWNERS", "/services/payments/ @acme/ledger\n")
+	if got := owners(t, s, "services/payments/a.ts"); got != "@acme/ledger" {
+		t.Fatalf("after edit owners = %q", got)
+	}
+	// HEAD moves: still current, and the background history pass settles.
+	r.Commit("ledger owns payments", gittest.Day(2026, 1, 6))
+	r.Write(".github/CODEOWNERS", "/services/payments/ @acme/core\n")
+	if got := owners(t, s, "services/payments/a.ts"); got != "@acme/core" {
+		t.Fatalf("after commit owners = %q", got)
+	}
+	s.Wait()
+	st, err := s.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.IndexPath != "" {
+		t.Fatalf("NoCache wrote %q", st.IndexPath)
+	}
+}
+
+func TestInside(t *testing.T) {
+	root := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(root, link); err != nil {
+		t.Skip(err)
+	}
+	for _, tc := range []struct {
+		p    string
+		want bool
+	}{
+		{root, true},
+		{filepath.Join(root, "a", "b"), true},
+		{filepath.Join(link, "new", "x.jsonl"), true},
+		{filepath.Join(filepath.Dir(root), "other"), false},
+		{root + "-sibling", false},
+	} {
+		if got := service.Inside(root, tc.p); got != tc.want {
+			t.Errorf("Inside(%q) = %v, want %v", tc.p, got, tc.want)
+		}
+	}
+}

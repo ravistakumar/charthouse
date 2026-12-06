@@ -1,0 +1,17 @@
+A paragraph keeps the heading it sits under (H2 or deeper); list items and
+text under the document title (H1) do not get one.
+-- CONTRIBUTING.md --
+# Contributing
+
+Always open an issue before a large change.
+
+## Contributions made with AI assistance
+
+They are welcome, and held to the same standard as any other. You must
+understand every line you submit.
+
+- Keep the pull request small.
+
+### Very long heading text that goes on and on well past any reasonable length for a section label here
+
+Never paste secrets.

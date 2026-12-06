@@ -1,0 +1,19 @@
+-- CLAUDE.md --
+@docs/conventions1.md
+-- docs/conventions1.md --
+@conventions2.md
+- Rule one.
+-- docs/conventions2.md --
+@conventions3.md
+- Rule two.
+-- docs/conventions3.md --
+@conventions4.md
+- Rule three.
+-- docs/conventions4.md --
+@conventions5.md
+- Rule four.
+-- docs/conventions5.md --
+@conventions6.md
+- Rule five.
+-- docs/conventions6.md --
+- Rule six.

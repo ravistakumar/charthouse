@@ -1,0 +1,23 @@
+Malformed manifests become warnings; the good one still yields a component.
+
+-- package.json --
+{ "name": "x",
+-- go.mod --
+// no module directive
+go 1.22
+-- Cargo.toml --
+[package
+name = "x"
+-- docker-compose.yml --
+services:
+  a: [
+-- catalog-info.yaml --
+kind: Component
+metadata: {name: [unclosed
+-- pyproject.toml --
+[project]
+name =
+-- sub/package.json --
+{"name": 42}
+-- ok/package.json --
+{"name": "ok", "dependencies": {"x": "1"}}

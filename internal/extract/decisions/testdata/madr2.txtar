@@ -1,0 +1,49 @@
+MADR 2 and 3: status and date as list items or plain lines at the top.
+-- docs/adr/0001-use-postgres.md --
+# Use PostgreSQL
+
+* Status: accepted
+* Deciders: alice, bob
+* Date: 2018-03-01
+
+## Context and Problem Statement
+
+We need a database.
+
+## Decision Outcome
+
+Chosen option: "PostgreSQL", because the team knows it.
+-- docs/adr/0002-use-kafka.md --
+# Use Kafka
+
+Status: proposed
+Date: 2019-02-01
+
+## Decision Outcome
+
+Chosen option: Kafka.
+-- docs/adr/0003-use-mongo.md --
+# Use MongoDB
+
+- **Status:** deprecated
+- **Date:** 2017-01-15
+
+## Decision Outcome
+
+Chosen option: MongoDB.
+-- docs/adr/0004-use-redis.md --
+# Use Redis
+
+* Status: superseded by [ADR-0005](0005-use-valkey.md)
+* Date: 2018-05-01
+
+Technical Story: caching.
+-- docs/adr/0005-use-valkey.md --
+# Use Valkey
+
+* Status: accepted
+* Date: 2024-05-01
+
+## Decision Outcome
+
+Chosen option: Valkey.

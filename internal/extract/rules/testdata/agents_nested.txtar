@@ -1,0 +1,19 @@
+Nested AGENTS.md, AGENTS.override.md, CLAUDE.md and GEMINI.md files scope
+to their directory; .claude/CLAUDE.md is repo-wide.
+-- AGENTS.md --
+- Use tabs.
+-- services/api/AGENTS.md --
+- Use tabs.
+- Run `go test ./...` before committing.
+-- services/api/internal/AGENTS.override.md --
+- Keep handlers thin.
+-- services/api/CLAUDE.md --
+- Prefer table tests.
+-- web/GEMINI.md --
+- Avoid default exports.
+-- GEMINI.md --
+- Use semantic commits.
+-- .claude/CLAUDE.md --
+- Write docs for every exported name.
+-- README.md --
+- Not an instruction file.

@@ -1,0 +1,103 @@
+adr-tools supersession. 0002/0005 state it on both sides; 0003/0006 only on
+the old side; 0007/0008 only on the new side; 0004 is amended, which is not
+supersession; 0009 supersedes an ADR that does not exist.
+-- docs/adr/0002-use-floats-for-money.md --
+# 2. Use floats for money
+
+Date: 2025-01-20
+
+## Status
+
+Superseded by [5. Money as integer cents](0005-money-as-integer-cents.md)
+
+## Decision
+
+Store amounts as JavaScript numbers.
+-- docs/adr/0005-money-as-integer-cents.md --
+# 5. Money as integer cents
+
+Date: 2025-06-16
+
+## Status
+
+Accepted
+
+Supersedes [2. Use floats for money](0002-use-floats-for-money.md)
+
+## Decision
+
+All amounts are integer cents.
+-- docs/adr/0003-log-to-files.md --
+# 3. Log to files
+
+Date: 2025-01-22
+
+## Status
+
+Superseded by [6. Log to stdout](0006-log-to-stdout.md)
+-- docs/adr/0006-log-to-stdout.md --
+# 6. Log to stdout
+
+Date: 2025-04-01
+
+## Status
+
+Accepted
+
+## Decision
+
+Services log JSON to stdout.
+-- docs/adr/0007-use-jenkins.md --
+# 7. Use Jenkins
+
+Date: 2025-02-01
+
+## Status
+
+Accepted
+
+## Decision
+
+CI runs on Jenkins.
+-- docs/adr/0008-use-github-actions.md --
+# 8. Use GitHub Actions
+
+Date: 2025-07-01
+
+## Status
+
+Accepted
+
+Supersedes ADR-0007
+
+## Decision
+
+CI runs on GitHub Actions.
+-- docs/adr/0004-api-versioning.md --
+# 4. API versioning
+
+Date: 2025-01-25
+
+## Status
+
+Accepted
+
+Amended by [10. Header versioning](0010-header-versioning.md)
+
+## Decision
+
+Version APIs in the URL.
+-- docs/adr/0009-drop-xml.md --
+# 9. Drop XML
+
+Date: 2025-08-01
+
+## Status
+
+Accepted
+
+Supersedes [1. Use XML](0001-use-xml.md)
+
+## Decision
+
+JSON only.

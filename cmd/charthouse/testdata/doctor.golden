@@ -1,0 +1,5 @@
+.github/CODEOWNERS:8: dead_pattern: pattern "/services/legacy-billing/" matches no file; removed in b715b53
+CONTRIBUTING.md:5: conflict: rule says npm, but the lockfile is pnpm-lock.yaml (pnpm)
+CONTRIBUTING.md:10: dead_path: "src/legacy/money" is gone; moved to packages/money in c838c88
+CONTRIBUTING.md:12: dead_command: "make lint-legacy": no target lint-legacy in Makefile
+4 findings

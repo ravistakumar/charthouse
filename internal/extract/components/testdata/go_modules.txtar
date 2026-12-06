@@ -1,0 +1,18 @@
+Go modules: the module path is the name; an in-repo require is a dependency.
+
+-- go.mod --
+module example.com/app
+
+go 1.22
+
+require (
+	example.com/lib v0.0.0 // indirect
+	golang.org/x/text v0.3.0
+)
+
+replace example.com/lib => ./lib
+-- lib/go.mod --
+// Package lib.
+module "example.com/lib"
+
+require example.com/app v0.0.0

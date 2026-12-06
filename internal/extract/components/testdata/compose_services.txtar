@@ -1,0 +1,26 @@
+Compose services: build context is the root (relative to the compose file);
+image-only services and contexts outside the repo are rootless.
+
+-- deploy/docker-compose.yml --
+services:
+  api:
+    build:
+      context: ../services/api
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_started
+  web:
+    build: ../web
+    depends_on: [api, api]
+  db:
+    image: postgres:17
+  outside:
+    build: ../../elsewhere
+-- compose.yaml --
+services:
+  cache:
+    image: redis:7
+-- services/api/package.json --
+{"name": "@acme/api"}

@@ -1,0 +1,25 @@
+-- .cursor/rules/ts.mdc --
+---
+description: TypeScript
+globs: *.ts
+alwaysApply: false
+---
+- Use strict null checks.
+-- .cursor/rules/always.mdc --
+---
+alwaysApply: true
+---
+- Keep functions short.
+-- .cursor/rules/always-globs.mdc --
+---
+globs: src/**
+alwaysApply: true
+---
+- Log with the shared logger.
+-- .cursor/rules/multi.mdc --
+---
+globs: ["web/**", "api/**"]
+---
+- Validate inputs at the boundary.
+-- .cursor/rules/nested/agent.md --
+- Use the design tokens.

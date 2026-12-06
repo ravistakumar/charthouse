@@ -1,0 +1,17 @@
+-- services/payments/catalog-info.yaml --
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: payments
+spec:
+  type: service
+  owner: group:payments-team
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: payments-api
+spec:
+  owner: group:payments-team
+-- bad/catalog-info.yaml --
+kind: [unclosed

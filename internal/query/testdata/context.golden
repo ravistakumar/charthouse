@@ -1,0 +1,22 @@
+# services/payments/src/refund.ts
+payments (service) · owners: @acme/payments (.github/CODEOWNERS:4)
+
+Conventions
+- Every payment mutation MUST carry an idempotency key. (services/payments/AGENTS.md:3)
+- MUST use the Money type for amounts, never float. (docs/style.md:5)
+- Use pnpm for all package scripts. (AGENTS.md:7)
+- (!) "Use the helpers in `src/legacy/money` for currency math": src/legacy/money is gone; moved to packages/money in c838c88 (CONTRIBUTING.md:9)
+- 1 rule from CLAUDE.md is already loaded by your client; not repeated.
+
+Decisions
+- ADR-0007 Idempotency keys on every payment mutation, accepted 2025-03-02 (docs/adr/0007-idempotency-keys.md)
+
+Used by / changes with
+- used by checkout (services/checkout/package.json:6)
+- usually changes with services/payments/migrations/ (7 of 7 commits; last 07d357f)
+
+Incidents
+- 2025-11-05: "Switch refunds to async queue" was reverted (3edc1cf)
+- INC-482, 2026-02-11, SEV2: Double refunds after a retry storm. This file changed in the fix e97a2db. Lesson: Check the idempotency key before the ledger write. (docs/postmortems/2026-02-11-double-refund.md:20)
+
+Where a line disagrees with the code, trust the code and say so.

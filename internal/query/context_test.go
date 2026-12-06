@@ -1,0 +1,187 @@
+package query
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ravistakumar/charthouse/internal/golden"
+	"github.com/ravistakumar/charthouse/internal/model"
+	"github.com/ravistakumar/charthouse/internal/store"
+)
+
+func src(p string, line int) []model.Source { return []model.Source{{Path: p, Start: line, End: line}} }
+
+func conv(id, title string, sev model.Severity, sc model.Scope, file string, line int) model.Fact {
+	return model.Fact{ID: id, Kind: model.Convention, Title: title, Severity: sev, Scope: sc, Sources: src(file, line), Status: model.Active,
+		Attrs: model.Attrs{Convention: &model.ConventionAttrs{Files: []string{file}}}}
+}
+
+func sampleStore(t *testing.T) *store.Store {
+	t.Helper()
+	stale := conv("cnv_stale", "Use the helpers in `src/legacy/money` for currency math.", "", model.RepoWide(), "CONTRIBUTING.md", 9)
+	stale.Checks = []model.Check{{Code: model.DeadPath, Message: "src/legacy/money is gone; moved to packages/money in c838c88"}}
+	native := conv("cnv_native", "Keep pull requests small.", "", model.RepoWide(), "CLAUDE.md", 3)
+	ix := &model.Index{
+		Components: []model.Component{
+			{ID: "cmp_p", Name: "payments", Kind: "service", Root: "services/payments"},
+			{ID: "cmp_c", Name: "checkout", Kind: "service", Root: "services/checkout"},
+		},
+		Facts: []model.Fact{
+			{ID: "own_1", Kind: model.Ownership, Extractor: "ownership", Title: "*", Scope: model.Scope{Patterns: []model.Pattern{{Dialect: "github", Expr: "*"}}}, Sources: src(".github/CODEOWNERS", 2), Attrs: model.Attrs{Ownership: &model.OwnershipAttrs{Owners: []string{"@acme/core"}, Order: 2}}},
+			{ID: "own_2", Kind: model.Ownership, Extractor: "ownership", Title: "/services/payments/", Scope: model.Scope{Patterns: []model.Pattern{{Dialect: "github", Expr: "/services/payments/"}}}, Sources: src(".github/CODEOWNERS", 4), Attrs: model.Attrs{Ownership: &model.OwnershipAttrs{Owners: []string{"@acme/payments"}, Order: 4}}},
+			conv("cnv_money", "MUST use the Money type for amounts, never float.", model.Must, model.RepoWide(), "docs/style.md", 5),
+			conv("cnv_idem", "Every payment mutation MUST carry an idempotency key.", model.Must, model.DirScope("services/payments"), "services/payments/AGENTS.md", 3),
+			conv("cnv_pnpm", "Use pnpm for all package scripts.", "", model.RepoWide(), "AGENTS.md", 7),
+			conv("cnv_checkout", "Format prices with formatPrice.", "", model.DirScope("services/checkout"), ".cursor/rules/checkout.mdc", 6),
+			stale, native,
+			{ID: "dec_7", Kind: model.Decision, Title: "Idempotency keys on every payment mutation", Date: "2025-03-02", Status: model.Active, Scope: model.DirScope("services/payments"), Sources: []model.Source{{Path: "docs/adr/0007-idempotency-keys.md", Start: 1, End: 14}}, Attrs: model.Attrs{Decision: &model.DecisionAttrs{Number: "0007"}}},
+			{ID: "dec_2", Kind: model.Decision, Title: "Use floats for money", Status: model.Superseded, Scope: model.RepoWide(), Sources: src("docs/adr/0002-use-floats-for-money.md", 1), Attrs: model.Attrs{Decision: &model.DecisionAttrs{Number: "0002"}}},
+			{ID: "dep_1", Kind: model.Dependency, Title: "checkout depends on payments", Scope: model.Scope{Patterns: []model.Pattern{{Dialect: "dir", Base: "services/payments"}, {Dialect: "dir", Base: "services/checkout"}}}, Sources: src("services/checkout/package.json", 6), Attrs: model.Attrs{Dependency: &model.DependencyAttrs{Type: "manifest", From: "checkout", To: "payments"}}},
+			{ID: "dep_2", Kind: model.Dependency, Title: "co", Scope: model.Scope{Patterns: []model.Pattern{{Dialect: "dir", Base: "services/payments/migrations"}, {Dialect: "dir", Base: "services/payments/src"}}}, Sources: []model.Source{{Commit: "07d357f415d5ead3b10488bfde968ed49b88539a"}}, Attrs: model.Attrs{Dependency: &model.DependencyAttrs{Type: "cochange", From: "services/payments/migrations", To: "services/payments/src", Count: 7, Total: 7}}},
+			{ID: "inc_1", Kind: model.Incident, Title: "Double refunds after a retry storm", Date: "2026-02-11", Scope: model.RepoWide(), Sources: []model.Source{{Path: "docs/postmortems/2026-02-11-double-refund.md", Start: 1, End: 22}, {Path: "docs/postmortems/2026-02-11-double-refund.md", Start: 20, End: 20}},
+				Attrs: model.Attrs{Incident: &model.IncidentAttrs{IncidentID: "INC-482", Severity: "SEV2", Lesson: "Check the idempotency key before the ledger write."}},
+				Links: model.Links{Paths: []string{"services/payments/src/refund.ts"}, Commits: []string{"e97a2db0000000000000000000000000000000000"}, Changed: []string{"services/payments/src/refund.ts"}}},
+			{ID: "inc_2", Kind: model.Incident, Title: `"Switch refunds to async queue" was reverted`, Date: "2025-11-05", Scope: model.Scope{Patterns: []model.Pattern{{Dialect: "glob", Expr: "services/payments/src/refund.ts"}}}, Sources: []model.Source{{Commit: "3edc1cf0000000000000000000000000000000000"}}, Attrs: model.Attrs{Incident: &model.IncidentAttrs{Revert: true}}},
+		},
+	}
+	ix.Normalize()
+	s, err := store.New(ix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func nativeClaude(f *model.Fact) (string, bool) {
+	if a := f.Attrs.Convention; a != nil && len(a.Files) == 1 && a.Files[0] == "CLAUDE.md" {
+		return "CLAUDE.md", true
+	}
+	return "", false
+}
+
+func TestContextGolden(t *testing.T) {
+	got := Context(sampleStore(t), ContextRequest{Paths: []string{"services/payments/src/refund.ts"}, Native: nativeClaude})
+	golden.Assert(t, "testdata/context.golden", []byte(got))
+	for _, want := range []string{"owners: @acme/payments (.github/CODEOWNERS:4)", "(!) \"Use the helpers", "1 rule from CLAUDE.md is already loaded", "used by checkout", "usually changes with services/payments/migrations/", "This file changed in the fix e97a2db", TrustLine} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(got, "floats") {
+		t.Error("superseded decision shown")
+	}
+	if strings.Index(got, "MUST use the Money") > strings.Index(got, "Use pnpm") {
+		t.Error("must rules not first")
+	}
+}
+
+func TestContextBudget(t *testing.T) {
+	got := Context(sampleStore(t), ContextRequest{Paths: []string{"services/payments/src/refund.ts"}, MaxTokens: 200})
+	body, _, _ := strings.Cut(got, "\n\n") // header
+	if len(got) > 200*4+400 || !strings.Contains(got, "more") || body == "" {
+		t.Fatalf("budget not applied (%d bytes):\n%s", len(got), got)
+	}
+}
+
+func TestContextOffsetPages(t *testing.T) {
+	st := sampleStore(t)
+	req := ContextRequest{Paths: []string{"services/payments/src/refund.ts"}}
+	req.Caps.Conventions, req.Caps.Decisions, req.Caps.Dependencies, req.Caps.Incidents = 2, 3, 4, 3
+	p1 := Context(st, req)
+	if !strings.Contains(p1, "more conventions: call again with offset 2.") {
+		t.Fatalf("%s", p1)
+	}
+	req.Offset = 2
+	p2 := Context(st, req)
+	if strings.Contains(p2, "MUST use the Money") || !strings.Contains(p2, "Use pnpm") {
+		t.Fatalf("page 2:\n%s", p2)
+	}
+}
+
+func TestContextKindsFilter(t *testing.T) {
+	got := Context(sampleStore(t), ContextRequest{Paths: []string{"services/payments/src/refund.ts"}, Kinds: []model.Kind{model.Incident}})
+	if strings.Contains(got, "Conventions") || strings.Contains(got, "owners:") || !strings.Contains(got, "INC-482") {
+		t.Fatalf("%s", got)
+	}
+}
+
+func TestContextEmpty(t *testing.T) {
+	st, _ := store.New(&model.Index{})
+	got := Context(st, ContextRequest{Paths: []string{"x/y.go"}})
+	if got != "No recorded conventions, decisions, owners, dependencies or incidents apply to x/y.go.\n" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestContextMultiplePaths(t *testing.T) {
+	got := Context(sampleStore(t), ContextRequest{Paths: []string{"services/payments/src/refund.ts", "services/checkout/src/cart.ts"}})
+	for _, want := range []string{"- services/checkout/src/cart.ts: checkout (service)", "Format prices", "used by checkout", "depends on payments"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+}
+
+func TestNormalisePath(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "services", "payments"), 0o755)
+	cases := []struct{ cwd, in, want string }{
+		{root, "./services/payments/", "services/payments"},
+		{root, filepath.Join(root, "services", "x.go"), "services/x.go"},
+		{root, `services\payments\new.ts`, "services/payments/new.ts"},
+		{filepath.Join(root, "services"), "payments/a.ts", "services/payments/a.ts"},
+		{root, ".", ""},
+	}
+	for _, c := range cases {
+		got, err := NormalisePath(root, c.cwd, c.in)
+		if err != nil || got != c.want {
+			t.Errorf("%q: %q %v, want %q", c.in, got, err, c.want)
+		}
+	}
+	for _, bad := range []string{"../outside", "/etc/passwd", ""} {
+		if _, err := NormalisePath(root, root, bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
+
+func TestContextRepoWideDecisionsOnlyAtRoot(t *testing.T) {
+	st := sampleStore(t)
+	ix := st.Index()
+	ix.Facts = append(ix.Facts, model.Fact{ID: "dec_1", Kind: model.Decision, Title: "Record architecture decisions", Date: "2025-01-20", Status: model.Active, Scope: model.RepoWide(),
+		Sources: src("docs/adr/0001-record-architecture-decisions.md", 1), Attrs: model.Attrs{Decision: &model.DecisionAttrs{Number: "0001"}}})
+	ix.Normalize()
+	st, err := store.New(ix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Context(st, ContextRequest{Paths: []string{"services/payments/src/refund.ts"}})
+	if strings.Contains(got, "Record architecture decisions") || !strings.Contains(got, "ADR-0007") {
+		t.Errorf("repo-wide decision in a file briefing:\n%s", got)
+	}
+	root := Context(st, ContextRequest{Paths: []string{""}})
+	if !strings.Contains(root, "ADR-0001 Record architecture decisions") {
+		t.Errorf("repo-wide decision missing at the root:\n%s", root)
+	}
+}
+
+func TestContextConventionSection(t *testing.T) {
+	c := conv("cnv_ai", "They are welcome, and held to the same standard.", "", model.RepoWide(), "CONTRIBUTING.md", 104)
+	c.Attrs.Convention.Section = "Contributions made with AI assistance"
+	ix := &model.Index{Facts: []model.Fact{c}}
+	ix.Normalize()
+	st, err := store.New(ix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Context(st, ContextRequest{Paths: []string{"a.go"}})
+	want := "- Contributions made with AI assistance: They are welcome, and held to the same standard. (CONTRIBUTING.md:104)"
+	if !strings.Contains(got, want) {
+		t.Errorf("want %q in\n%s", want, got)
+	}
+	if line := SearchLine(&ix.Facts[0]); !strings.Contains(line, "] Contributions made with AI assistance: They are welcome") {
+		t.Errorf("search line %q", line)
+	}
+}

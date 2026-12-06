@@ -1,0 +1,20 @@
+A configured ADR directory (given with a trailing slash); a numbered file in
+an unlisted directory is not an ADR.
+-- architecture/records/0003-use-nats.md --
+# ADR-0003: Use NATS for events
+
+Date: 2025-09-09
+
+## Status
+
+Accepted
+
+## Decision
+
+Events go over NATS.
+-- notes/0001-random-note.md --
+# 1. Not an ADR
+
+## Status
+
+Accepted

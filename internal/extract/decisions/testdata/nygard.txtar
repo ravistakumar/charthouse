@@ -1,0 +1,74 @@
+Nygard-style ADRs as adr-tools writes them, in two default directories.
+-- docs/adr/0001-record-architecture-decisions.md --
+# 1. Record architecture decisions
+
+Date: 2025-01-20
+
+## Status
+
+Accepted
+
+## Context
+
+We need to record the architectural decisions made on this project.
+
+## Decision
+
+We will use Architecture Decision Records, as described by Michael Nygard.
+
+- One file per decision.
+
+## Consequences
+
+Decisions are reviewed like code.
+-- docs/adr/0002-use-graphql.md --
+# 2. Use GraphQL
+
+Date: 2025-02-01
+
+## Status
+
+Proposed
+
+## Context
+
+Clients over-fetch.
+
+## Decision
+
+Expose a GraphQL gateway.
+-- docs/adr/0003-use-soap.md --
+# 3. Use SOAP
+
+Date: 2025-02-03
+
+## Status
+
+Rejected
+
+## Context
+
+Someone suggested it.
+-- doc/adr/12-cache-everything.md --
+ADR-12: Cache everything
+========================
+
+Date: 2025/03/04
+
+## Status
+
+Deprecated
+
+## Decision
+
+Put a cache in front of every service.
+-- docs/adr/0004-not-in-a-status.md --
+# 4. Odd status
+
+## Status
+
+Pending legal sign-off
+
+## Decision
+
+Wait.

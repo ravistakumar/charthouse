@@ -1,0 +1,14 @@
+/.cache/
+/bin/
+/.claude/.cc-writes/
+*.test
+*.out
+/.claude/
+/dist/
+.env
+.env.*
+.DS_Store
+.idea/
+.vscode/
+*.jsonl
+!internal/**/testdata/**/*.jsonl

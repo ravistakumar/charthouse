@@ -1,0 +1,58 @@
+Manifest dependencies between known components: npm (any section), Cargo
+(path and name), pyproject (PEP 621 requirement strings and Poetry tables).
+
+-- packages/money/package.json --
+{
+  "name": "@acme/money"
+}
+-- services/pay/package.json --
+{
+  "name": "@acme/pay",
+  "dependencies": {
+    "@acme/money": "workspace:*",
+    "left-pad": "1.0.0"
+  },
+  "devDependencies": {
+    "@acme/money": "^1.0.0",
+    "@acme/pay": "*"
+  },
+  "peerDependencies": {
+    "@acme/ui": "*"
+  }
+}
+-- packages/ui/package.json --
+{ "name": "@acme/ui" }
+-- crates/core/Cargo.toml --
+[package]
+name = "core-lib"
+version = "0.1.0"
+-- crates/cli/Cargo.toml --
+[package]
+name = "cli"
+
+[dependencies]
+serde = "1"
+mylib = { path = "../core", package = "core-lib" }
+
+[dev-dependencies.helpers]
+path = "../helpers"
+-- crates/helpers/Cargo.toml --
+[package]
+name = "helpers"
+-- py/models/pyproject.toml --
+[project]
+name = "acme_models"
+-- py/api/pyproject.toml --
+[project]
+name = "acme-api"
+dependencies = [
+  "requests>=2",
+  "Acme-Models[extra] >= 1.0 ; python_version > '3.8'",
+]
+-- py/worker/pyproject.toml --
+[tool.poetry]
+name = "worker"
+
+[tool.poetry.dependencies]
+python = "^3.11"
+acme-api = { path = "../api", develop = true }

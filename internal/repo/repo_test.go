@@ -1,0 +1,138 @@
+package repo_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/ravistakumar/charthouse/internal/repo"
+	"github.com/ravistakumar/charthouse/internal/repo/gittest"
+)
+
+var ctx = context.Background()
+
+func TestOpenUnborn(t *testing.T) {
+	r := gittest.New(t)
+	r.Write("AGENTS.md", "- rule\n")
+	g, err := repo.Open(ctx, filepath.Join(r.Dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !g.Unborn || g.Head != "" {
+		t.Fatalf("%+v", g)
+	}
+	s, err := g.Snapshot(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(s.Files(), []string{"AGENTS.md"}) {
+		t.Fatalf("files %v", s.Files())
+	}
+}
+
+func TestOpenFromSubdirAndNotRepo(t *testing.T) {
+	r := gittest.New(t)
+	r.Write("a/b/c.txt", "x")
+	g, err := repo.Open(ctx, filepath.Join(r.Dir, "a", "b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := filepath.EvalSymlinks(r.Dir)
+	got, _ := filepath.EvalSymlinks(g.Root)
+	if got != want {
+		t.Fatalf("root %s want %s", got, want)
+	}
+	if _, err := repo.Open(ctx, t.TempDir()); !errors.Is(err, repo.ErrNotRepo) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSnapshotSkips(t *testing.T) {
+	r := gittest.New(t)
+	r.Write(".gitignore", "ignored.txt\n")
+	r.Write("ignored.txt", "x")
+	r.Write("keep.md", "x")
+	r.Write(".env", "SECRET=1")
+	r.Write("config/.env.production", "SECRET=1")
+	r.Write(".envrc", "ok")
+	r.Write("node_modules/pkg/index.js", "x")
+	r.Write("web/node_modules/pkg/index.js", "x")
+	r.Write("vendor/x.go", "x")
+	r.Write("big.txt", strings.Repeat("a", repo.MaxFileSize+1))
+	r.Write("bin.dat", "ab\x00cd")
+	r.Commit("init", gittest.Day(2026, 1, 1))
+	if err := os.Symlink("/etc/hosts", filepath.Join(r.Dir, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("keep.md", filepath.Join(r.Dir, "inside")); err != nil {
+		t.Fatal(err)
+	}
+	for name, target := range map[string]string{"notes.md": ".env", "cfg.md": ".git/config", "mods.md": "node_modules/pkg/index.js", "upper.md": ".GIT/config", "envup.md": ".ENV"} {
+		if err := os.Symlink(target, filepath.Join(r.Dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g, _ := repo.Open(ctx, r.Dir)
+	s, err := g.Snapshot(ctx, []string{"*.dat"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{".envrc", ".gitignore", "inside", "keep.md"}
+	if !slices.Equal(s.Files(), want) {
+		t.Fatalf("files %v want %v", s.Files(), want)
+	}
+	if _, err := s.ReadFile("escape"); err == nil {
+		t.Fatal("read outside snapshot")
+	}
+}
+
+func TestReadBinaryRefused(t *testing.T) {
+	r := gittest.New(t)
+	r.Write("bin.txt", "ab\x00cd")
+	g, _ := repo.Open(ctx, r.Dir)
+	s, _ := g.Snapshot(ctx, nil)
+	if _, err := s.ReadFile("bin.txt"); !errors.Is(err, repo.ErrBinary) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestSnapshotDeletedTrackedFileAbsent(t *testing.T) {
+	r := gittest.New(t)
+	r.Write("a.md", "x")
+	r.Write("b.md", "x")
+	r.Commit("init", gittest.Day(2026, 1, 1))
+	r.Remove("a.md")
+	g, _ := repo.Open(ctx, r.Dir)
+	s, _ := g.Snapshot(ctx, nil)
+	if !slices.Equal(s.Files(), []string{"b.md"}) {
+		t.Fatal(s.Files())
+	}
+	if !g.Dirty(ctx) {
+		t.Fatal("should be dirty")
+	}
+}
+
+func TestStateChangesOnEdit(t *testing.T) {
+	r := gittest.New(t)
+	r.Write("a.md", "x")
+	r.Commit("init", gittest.Day(2026, 1, 1))
+	g, _ := repo.Open(ctx, r.Dir)
+	s1, _ := g.Snapshot(ctx, nil)
+	st1, _ := g.State(ctx, s1)
+	s2, _ := g.Snapshot(ctx, nil)
+	st2, _ := g.State(ctx, s2)
+	if st1 != st2 {
+		t.Fatal("state not stable")
+	}
+	c1 := g.ContentState(s1, nil)
+	r.Write("a.md", "longer content")
+	s3, _ := g.Snapshot(ctx, nil)
+	st3, _ := g.State(ctx, s3)
+	if st3 == st1 || g.ContentState(s3, nil) == c1 {
+		t.Fatal("state did not change")
+	}
+}

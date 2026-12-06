@@ -1,0 +1,9 @@
+-- .github/CODEOWNERS --
+# Default owners
+*                     @acme/core
+/services/payments/   @acme/payments   # inline comment
+docs/My\ Notes.md     @writer
+/vendor/
+/services/payments/   @acme/payments-v2
+-- CODEOWNERS --
+* @ignored

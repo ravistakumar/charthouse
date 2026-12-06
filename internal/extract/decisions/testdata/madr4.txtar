@@ -1,0 +1,59 @@
+MADR 4: status, date and decision-makers in front matter, H1 title,
+"Decision Outcome" section. Front matter paths/components go to Extra.
+-- docs/decisions/0001-use-markdown-adrs.md --
+---
+status: accepted
+date: 2024-05-10
+decision-makers: [alice, bob]
+paths:
+  - services/payments/
+  - packages/money
+components: payments
+---
+# Use Markdown Architectural Decision Records
+
+## Context and Problem Statement
+
+We want to record decisions.
+
+## Considered Options
+
+* MADR 4.0.0
+* Plain text
+
+## Decision Outcome
+
+Chosen option: "MADR 4.0.0", because it is lean.
+
+### Consequences
+
+* Good, because it is structured.
+-- docs/decisions/0002-use-rest.md --
+---
+status: "superseded by ADR-0003"
+date: 2024-06-01
+---
+# Use REST
+
+## Decision Outcome
+
+Chosen option: REST.
+-- docs/decisions/0003-use-grpc.md --
+---
+status: accepted
+date: 2024-07-01
+---
+# Use gRPC
+
+## Decision Outcome
+
+Chosen option: gRPC between services.
+-- docs/decisions/0004-try-graphql.md --
+---
+status: draft
+---
+# Try GraphQL
+
+## Context and Problem Statement
+
+Clients over-fetch on the mobile app.

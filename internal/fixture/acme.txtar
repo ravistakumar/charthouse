@@ -1,0 +1,392 @@
+acme-shop: the sample monorepo Charthouse's tests index.
+
+Each file is written in the history step named by its first path element
+(01, 02, ...), then committed; see history.go for dates and messages.
+Planted for the self-checks: a dead path (src/legacy/money), a dead command
+(make lint-legacy), an npm rule with a pnpm lockfile, and a CODEOWNERS line
+for a removed directory. Look-alikes that must not be flagged: make test,
+application/json, a URL, packages/api-client/ and a gitignored file.
+
+-- 01/package.json --
+{
+  "name": "acme-shop",
+  "private": true,
+  "scripts": {
+    "build": "turbo build",
+    "test": "turbo test",
+    "lint": "eslint ."
+  }
+}
+-- 01/pnpm-workspace.yaml --
+packages:
+  - "services/*"
+  - "packages/*"
+-- 01/pnpm-lock.yaml --
+lockfileVersion: '9.0'
+-- 01/Makefile --
+.PHONY: test build lint lint-legacy
+
+test:
+	pnpm test
+
+build:
+	pnpm build
+
+lint:
+	pnpm lint
+
+lint-legacy:
+	node scripts/lint-legacy.js
+-- 01/.gitignore --
+node_modules/
+local.settings.json
+-- 01/README.md --
+# Acme Shop
+
+The Acme storefront: payments, checkout and shared packages.
+-- 01/AGENTS.md --
+# Acme Shop
+
+Monorepo for the Acme storefront.
+
+## Rules
+
+- Use pnpm for all package scripts.
+- Run `make test` before pushing.
+- Never commit secrets; configuration comes from the environment.
+-- 01/CONTRIBUTING.md --
+# Contributing
+
+## Setup
+
+- Install dependencies with `npm install`.
+- Local overrides go in `local.settings.json`, which git ignores.
+
+## Code
+
+- Use the helpers in `src/legacy/money` for currency math.
+- Run `make lint-legacy` before a release.
+-- 01/src/legacy/money/money.ts --
+export type Money = { cents: number };
+export const add = (a: Money, b: Money): Money => ({ cents: a.cents + b.cents });
+-- 01/services/legacy-billing/index.ts --
+export function bill() {}
+-- 01/.github/CODEOWNERS --
+# Default owners for everything
+*                          @acme/core
+
+/services/legacy-billing/  @acme/billing
+-- 02/docs/adr/0001-record-architecture-decisions.md --
+# 1. Record architecture decisions
+
+Date: 2025-01-20
+
+## Status
+
+Accepted
+
+## Context
+
+We need to record the architectural decisions made on this project.
+
+## Decision
+
+We will use Architecture Decision Records, as described by Michael Nygard.
+
+## Consequences
+
+Decisions are reviewed like code.
+-- 02/docs/adr/0002-use-floats-for-money.md --
+# 2. Use floats for money
+
+Date: 2025-01-20
+
+## Status
+
+Accepted
+
+## Context
+
+We need to represent prices.
+
+## Decision
+
+Store amounts as JavaScript numbers.
+-- 03/services/payments/package.json --
+{
+  "name": "@acme/payments",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "vitest run"
+  }
+}
+-- 03/services/payments/src/charge.ts --
+export function charge(amount: number) {
+  return { ok: true, amount };
+}
+-- 03/services/payments/migrations/001_init.sql --
+create table charges (id bigint primary key, cents bigint not null);
+-- 03/docker-compose.yml --
+services:
+  payments:
+    build: ./services/payments
+    depends_on: [db]
+  db:
+    image: postgres:17
+-- 04/docs/adr/0007-idempotency-keys.md --
+---
+status: accepted
+date: 2025-03-02
+---
+# Idempotency keys on every payment mutation
+
+## Context and Problem Statement
+
+Retries from clients and queues can apply a payment mutation twice.
+
+## Decision Outcome
+
+Chosen option: require an idempotency key on every mutation in `services/payments/`.
+-- 04/services/payments/AGENTS.md --
+# Payments service
+
+- Every payment mutation MUST carry an idempotency key.
+- Database migrations are append-only; never edit a merged migration.
+-- 05/services/checkout/package.json --
+{
+  "name": "@acme/checkout",
+  "version": "1.0.0",
+  "dependencies": {
+    "@acme/payments": "workspace:*"
+  }
+}
+-- 05/services/checkout/src/cart.ts --
+export const cart: string[] = [];
+-- 05/docker-compose.yml --
+services:
+  payments:
+    build: ./services/payments
+    depends_on: [db]
+  checkout:
+    build: ./services/checkout
+    depends_on: [payments]
+  db:
+    image: postgres:17
+-- 06/services/payments/src/refund.ts --
+export function refund(chargeId: string) {
+  return { chargeId };
+}
+-- 06/services/payments/migrations/002_refunds.sql --
+create table refunds (id bigint primary key, charge_id bigint not null);
+-- 07/packages/money/package.json --
+{
+  "name": "@acme/money",
+  "version": "1.0.0"
+}
+-- 07/services/payments/package.json --
+{
+  "name": "@acme/payments",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@acme/money": "workspace:*"
+  }
+}
+-- 08/docs/adr/0002-use-floats-for-money.md --
+# 2. Use floats for money
+
+Date: 2025-01-20
+
+## Status
+
+Superseded by [5. Money as integer cents](0005-money-as-integer-cents.md)
+
+## Context
+
+We need to represent prices.
+
+## Decision
+
+Store amounts as JavaScript numbers.
+-- 08/docs/adr/0005-money-as-integer-cents.md --
+# 5. Money as integer cents
+
+Date: 2025-06-16
+
+## Status
+
+Accepted
+
+Supersedes [2. Use floats for money](0002-use-floats-for-money.md)
+
+## Context
+
+Floating point rounding produced one-cent errors in refunds.
+
+## Decision
+
+All amounts are integer cents wrapped in the Money type from `packages/money`.
+-- 09/Makefile --
+.PHONY: test build lint
+
+test:
+	pnpm test
+
+build:
+	pnpm build
+
+lint:
+	pnpm lint
+-- 10/services/payments/src/refund.ts --
+export function refund(chargeId: string, reason = "requested") {
+  return { chargeId, reason };
+}
+-- 10/services/payments/migrations/003_refund_reasons.sql --
+alter table refunds add column reason text;
+-- 11/services/payments/src/refund.ts --
+export function refund(chargeId: string, reason = "requested", cents?: number) {
+  return { chargeId, reason, cents };
+}
+-- 11/services/payments/migrations/004_partial_refunds.sql --
+alter table refunds add column cents bigint;
+-- 12/services/payments/src/charge.ts --
+export function charge(amount: number, attempt = 1) {
+  return { ok: true, amount, attempt };
+}
+-- 12/services/payments/migrations/005_charge_attempts.sql --
+alter table charges add column attempt int not null default 1;
+-- 13/services/payments/src/refund.ts --
+import { enqueue } from "./queue";
+export function refund(chargeId: string, reason = "requested", cents?: number) {
+  return enqueue({ chargeId, reason, cents });
+}
+-- 14/services/payments/src/refund.ts --
+export function refund(chargeId: string, reason = "requested", cents?: number) {
+  return { chargeId, reason, cents };
+}
+-- 15/services/payments/src/refund.ts --
+import { writeLedger } from "./ledger";
+export function refund(chargeId: string, reason = "requested", cents?: number) {
+  writeLedger(chargeId, cents);
+  return { chargeId, reason, cents };
+}
+-- 15/services/payments/migrations/006_ledger.sql --
+create table ledger (id bigint primary key, charge_id bigint, cents bigint);
+-- 16/services/payments/src/refund.ts --
+import { writeLedger } from "./ledger";
+import { seen } from "./idempotency";
+export function refund(chargeId: string, key: string, reason = "requested", cents?: number) {
+  if (seen(key)) return { chargeId, duplicate: true };
+  writeLedger(chargeId, cents);
+  return { chargeId, reason, cents };
+}
+-- 17/docs/postmortems/2026-02-11-double-refund.md --
+---
+date: 2026-02-11
+severity: SEV2
+---
+# INC-482: Double refunds after a retry storm
+
+## Summary
+
+A retry storm in the refund worker issued duplicate refunds for 312 orders.
+
+## Root cause
+
+The ledger write happened before the idempotency key was checked.
+
+## Lessons learned
+
+- Check the idempotency key before the ledger write.
+- Alert on refund rate per merchant.
+-- 18/services/admin-api/package.json --
+{
+  "name": "@acme/admin-api",
+  "version": "1.0.0",
+  "dependencies": {
+    "@acme/payments": "workspace:*"
+  }
+}
+-- 18/services/admin-api/src/index.ts --
+export const routes = ["/refunds"];
+-- 19/packages/api-client/package.json --
+{
+  "name": "@acme/api-client",
+  "version": "1.0.0"
+}
+-- 19/packages/api-client/src/index.ts --
+export const client = {};
+-- 19/docs/style.md --
+# Style guide
+
+## Payments
+
+- MUST use the Money type for amounts, never float.
+- Prefer small, pure functions for pricing logic.
+-- 19/.cursor/rules/checkout.mdc --
+---
+description: Checkout frontend
+globs: services/checkout/**/*.ts
+alwaysApply: false
+---
+- Format prices with the shared `formatPrice` helper.
+-- 19/CLAUDE.md --
+@AGENTS.md
+
+- Keep pull requests under 400 changed lines.
+-- 19/services/payments/catalog-info.yaml --
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: payments
+spec:
+  type: service
+  lifecycle: production
+  owner: group:payments-team
+  dependsOn:
+    - component:money
+-- 19/.github/CODEOWNERS --
+# Default owners for everything
+*                          @acme/core
+
+/services/payments/        @acme/payments
+/services/checkout/        @acme/checkout
+/packages/money/           @acme/payments @acme/core
+/docs/adr/                 @acme/architects
+/services/legacy-billing/  @acme/billing
+-- 19/AGENTS.md --
+# Acme Shop
+
+Monorepo for the Acme storefront.
+
+## Rules
+
+- Use pnpm for all package scripts.
+- Run `make test` before pushing.
+- Never commit secrets; configuration comes from the environment.
+- API responses use `application/json`; see https://example.com/api-guide for details.
+-- 19/CONTRIBUTING.md --
+# Contributing
+
+## Setup
+
+- Install dependencies with `npm install`.
+- Local overrides go in `local.settings.json`, which git ignores.
+
+## Code
+
+- Use the helpers in `src/legacy/money` for currency math.
+- Generated clients live in `packages/api-client/`.
+- Run `make lint-legacy` before a release.
+-- 20/services/payments/src/refund.ts --
+import { writeLedger } from "./ledger";
+import { seen } from "./idempotency";
+export function refund(chargeId: string, key: string, reason = "requested", cents?: number, dispute?: string) {
+  if (seen(key)) return { chargeId, duplicate: true };
+  writeLedger(chargeId, cents);
+  return { chargeId, reason, cents, dispute };
+}
+-- 20/services/payments/migrations/007_disputes.sql --
+alter table refunds add column dispute text;

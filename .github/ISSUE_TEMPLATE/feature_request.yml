@@ -1,0 +1,22 @@
+name: Feature request
+description: A new source to read, a new check, or a change to briefings or tools.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What an agent or a person could not do, or got wrong, and in which situation.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: For a new source, name the file format and link an example. For a new check, say what it should not fire on, too.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered

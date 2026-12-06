@@ -1,0 +1,39 @@
+Backstage entities: a Component is rooted at its file's directory; other
+entity kinds are rootless. dependsOn and consumesApis resolve by name.
+
+-- services/payments/catalog-info.yaml --
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: payments
+spec:
+  type: service
+  dependsOn:
+    - component:default/money
+    - resource:payments-db
+    - component:payments
+  consumesApis:
+    - api:ledger
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: payments-db
+spec:
+  type: database
+-- services/payments/package.json --
+{"name": "@acme/payments"}
+-- packages/money/package.json --
+{"name": "@acme/money"}
+-- services/ledger/catalog-info.yml --
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: ledger
+spec:
+  type: openapi
+-- org/catalog-info.yaml --
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: payments-team

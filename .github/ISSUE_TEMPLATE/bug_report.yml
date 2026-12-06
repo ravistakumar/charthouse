@@ -1,0 +1,43 @@
+name: Bug report
+description: Charthouse did something wrong, crashed, or gave a wrong or missing fact.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please do not report security problems here; see SECURITY.md.
+        Before pasting output, remove anything private from your repository.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The command you ran and what it printed.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: For a wrong or missing fact, the file and line it should have come from.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The smallest repository layout that shows it (a few files is ideal), or a public repository and commit.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `charthouse version`.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, `git --version`, and the agent or client if it is about MCP.

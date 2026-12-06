@@ -1,0 +1,41 @@
+Files in an ADR directory that are not ADRs, and a nested directory.
+-- docs/adr/README.md --
+# Architecture decisions
+
+## Status
+
+Accepted
+-- docs/adr/index.md --
+# 1. Index
+-- docs/adr/template.md --
+# 1. Title
+
+## Status
+
+Proposed
+-- docs/adr/template-madr.md --
+# Title
+-- docs/adr/adr-template.md --
+# Title
+-- docs/adr/0000-template.md --
+# 0. Title
+
+## Status
+
+Proposed
+-- docs/adr/notes.md --
+# Notes
+-- docs/adr/0003-use-make.txt --
+# 3. Use make
+-- docs/adr/sub/0009-nested.md --
+# 9. Nested
+-- docs/adr/adr-0003-use-make.md --
+# ADR-0003: Use make
+
+## Status
+
+Accepted
+
+## Decision
+
+Build with make.
