@@ -185,3 +185,18 @@ func TestContextConventionSection(t *testing.T) {
 		t.Errorf("search line %q", line)
 	}
 }
+
+func TestContextHeadingWithoutOwnerOrComponent(t *testing.T) {
+	ix := &model.Index{Facts: []model.Fact{
+		{ID: "dep_c", Kind: model.Dependency, Title: "co", Scope: model.Scope{Patterns: []model.Pattern{{Dialect: "dir", Base: "src"}, {Dialect: "dir", Base: "tests"}}}, Sources: []model.Source{{Commit: "b47d383000000000000000000000000000000000"}}, Attrs: model.Attrs{Dependency: &model.DependencyAttrs{Type: "cochange", From: "src", To: "tests", Count: 5, Total: 7}}},
+	}}
+	ix.Normalize()
+	st, err := store.New(ix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Context(st, ContextRequest{Paths: []string{"src/adr-new"}})
+	if !strings.HasPrefix(got, "# src/adr-new\n\nUsed by / changes with\n") {
+		t.Errorf("briefing should open with the path heading:\n%s", got)
+	}
+}

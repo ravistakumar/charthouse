@@ -106,7 +106,8 @@ func Context(st *store.Store, req ContextRequest) string {
 	}
 
 	var b strings.Builder
-	header(&b, st, paths, req)
+	described := header(&b, st, paths, req)
+	headingOnly := b.Len()
 
 	conv := &section{name: "conventions", one: "convention", title: "Conventions", cap: req.Caps.Conventions}
 	dec := &section{name: "decisions", one: "decision", title: "Decisions", cap: req.Caps.Decisions}
@@ -232,7 +233,7 @@ func Context(st *store.Store, req ContextRequest) string {
 			footers = append(footers, fmt.Sprintf("%d more %s: call again with offset %d.", rest, name, req.Offset+shown))
 		}
 	}
-	if !shownAny && b.Len() == 0 {
+	if !shownAny && !described && b.Len() == headingOnly {
 		return fmt.Sprintf("No recorded conventions, decisions, owners, dependencies or incidents apply to %s.\n", quoteList(paths))
 	}
 	b.WriteString("\n")
@@ -253,7 +254,9 @@ func boolCmp(a, b bool) int {
 	return -1
 }
 
-func header(b *strings.Builder, st *store.Store, paths []string, req ContextRequest) {
+// header writes the path heading, then each path's component and owners.
+// It reports whether any path had either.
+func header(b *strings.Builder, st *store.Store, paths []string, req ContextRequest) bool {
 	type row struct{ path, text string }
 	var rows []row
 	for _, p := range paths {
@@ -274,17 +277,18 @@ func header(b *strings.Builder, st *store.Store, paths []string, req ContextRequ
 			rows = append(rows, row{p, strings.Join(parts, " · ")})
 		}
 	}
-	if len(rows) == 0 {
-		return
-	}
 	b.WriteString("# " + strings.Join(displayPaths(paths), ", ") + "\n")
+	if len(rows) == 0 {
+		return false
+	}
 	if len(paths) == 1 {
 		b.WriteString(rows[0].text + "\n")
-		return
+		return true
 	}
 	for _, r := range rows {
 		b.WriteString("- " + display(r.path) + ": " + r.text + "\n")
 	}
+	return true
 }
 
 func display(p string) string {
