@@ -337,16 +337,31 @@ func Short(sha string) string {
 	return sha
 }
 
+// cites lists up to two of a fact's sources, then "+N more". A source whose
+// lines lie inside an earlier source of the same file adds nothing and is
+// left out (a postmortem cites its whole file and then its lesson line).
 func cites(f *model.Fact) string {
+	var srcs []model.Source
+	for _, s := range f.Sources {
+		if !slices.ContainsFunc(srcs, func(e model.Source) bool { return within(s, e) }) {
+			srcs = append(srcs, s)
+		}
+	}
 	var out []string
-	for i, s := range f.Sources {
+	for i, s := range srcs {
 		if i == 2 {
-			out = append(out, fmt.Sprintf("+%d more", len(f.Sources)-2))
+			out = append(out, fmt.Sprintf("+%d more", len(srcs)-2))
 			break
 		}
 		out = append(out, Cite(s))
 	}
 	return strings.Join(out, "; ")
+}
+
+// within reports whether s points at lines that e already covers.
+func within(s, e model.Source) bool {
+	return s.Path != "" && s.Path == e.Path && s.Commit == e.Commit &&
+		e.Start <= s.Start && s.End <= e.End && s.Start > 0
 }
 
 func convention(f *model.Fact) string {

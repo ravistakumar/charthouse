@@ -82,3 +82,44 @@ func TestSearchFindsConventionSection(t *testing.T) {
 		t.Fatalf("%+v", hits)
 	}
 }
+
+func TestSearchIgnoresQueryStopwords(t *testing.T) {
+	inc := fact("inc_1", model.Incident, "Double refunds after a retry storm", model.RepoWide())
+	inc.Attrs.Incident = &model.IncidentAttrs{IncidentID: "INC-482"}
+	gen := fact("cnv_g", model.Convention, "Generated clients live in packages/api-client.", model.RepoWide())
+	not := fact("cnv_n", model.Convention, "Do not edit generated files.", model.RepoWide())
+	s, _ := New(&model.Index{Facts: []model.Fact{inc, gen, not}})
+	ids := func(q string) []string {
+		var out []string
+		for _, h := range s.Search(q, nil, nil, 10) {
+			out = append(out, h.Fact.ID)
+		}
+		return out
+	}
+	if got := ids("what happened in INC-482"); len(got) != 1 || got[0] != "inc_1" {
+		t.Errorf("stopwords matched: %v", got)
+	}
+	// Negations carry meaning in rules, so they are not stopwords.
+	if got := ids("not edit"); len(got) == 0 || got[0] != "cnv_n" {
+		t.Errorf("negation query: %v", got)
+	}
+	// A query of stopwords only still searches.
+	if got := ids("in"); len(got) != 1 || got[0] != "cnv_g" {
+		t.Errorf("stopword-only query: %v", got)
+	}
+}
+
+func TestSearchIncidentIDDoesNotMatchEveryIncident(t *testing.T) {
+	a := fact("inc_a1b2c3d4e5", model.Incident, "Double refunds after a retry storm", model.RepoWide())
+	a.Attrs.Incident = &model.IncidentAttrs{IncidentID: "INC-482"}
+	r := fact("inc_q9r8s7t6u5", model.Incident, `"Switch refunds to async queue" was reverted`, model.RepoWide())
+	r.Attrs.Incident = &model.IncidentAttrs{Revert: true}
+	s, _ := New(&model.Index{Facts: []model.Fact{a, r}})
+	if hits := s.Search("INC-482", nil, nil, 10); len(hits) != 1 || hits[0].Fact.ID != a.ID {
+		t.Errorf("INC-482 matched %d facts", len(hits))
+	}
+	// A fact can still be found by its ID.
+	if hits := s.Search("q9r8s7t6u5", nil, nil, 10); len(hits) != 1 || hits[0].Fact.ID != r.ID {
+		t.Errorf("search by ID: %d hits", len(hits))
+	}
+}

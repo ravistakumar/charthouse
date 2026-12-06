@@ -200,3 +200,18 @@ func TestContextHeadingWithoutOwnerOrComponent(t *testing.T) {
 		t.Errorf("briefing should open with the path heading:\n%s", got)
 	}
 }
+
+func TestCitesSkipsRangesInsideEarlierOnes(t *testing.T) {
+	f := &model.Fact{Sources: []model.Source{
+		{Path: "docs/postmortems/x.md", Start: 1, End: 18},
+		{Path: "docs/postmortems/x.md", Start: 17, End: 17},
+		{Path: "docs/other.md", Start: 3, End: 3},
+	}}
+	if got, want := cites(f), "docs/postmortems/x.md:1-18; docs/other.md:3"; got != want {
+		t.Errorf("cites = %q, want %q", got, want)
+	}
+	g := &model.Fact{Sources: []model.Source{{Path: "a.md", Start: 2, End: 2}, {Path: "a.md", Start: 9, End: 9}, {Path: "b.md", Start: 1, End: 1}}}
+	if got, want := cites(g), "a.md:2; a.md:9; +1 more"; got != want {
+		t.Errorf("cites = %q, want %q", got, want)
+	}
+}

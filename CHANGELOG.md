@@ -18,6 +18,13 @@ may change formats and tools.
   no component or owner.
 - The HTTP server refuses cross-site browser requests for every method, not
   only for those that change state, as the security policy says.
+- Search leaves common English words out of the query, so "what happened
+  in INC-482" no longer ranks rules that merely contain "in". Negations and
+  modal verbs (not, never, must, should, …) still count.
+- Searching for an incident ID such as INC-482 no longer matches every
+  incident through the "inc_" prefix of internal fact IDs.
+- A citation inside an earlier one from the same file is left out, so a
+  postmortem is cited as `file.md:1-18` instead of `file.md:1-18; file.md:17`.
 - `charthouse mcp` answers every request it has read before it exits, so a
   session piped in at once (`printf … | charthouse mcp`) is answered. Before,
   stdin ending dropped the answers still being computed.

@@ -26,8 +26,44 @@ var wordRe = regexp.MustCompile(`[\p{L}\p{N}]+`)
 
 func terms(s string) []string { return wordRe.FindAllString(strings.ToLower(s), -1) }
 
+// stopwords are left out of queries, not of documents: in "what happened
+// in INC-482" only "happened", "inc" and "482" should rank results.
+// Negations (no, not, never) and modal verbs that make a rule (must,
+// should, shall, may, might) carry meaning and are kept.
+var stopwords = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields(`a an the and or but if then so of in on at to for with by from
+		into onto about as is are was were be been being am do does did done doing have has had
+		having it its this that these those there here what which who whom whose why how when where
+		we our ours us you your yours i me my mine he she they them their his her
+		can could would will just also very any some all each
+		there's what's it's`) {
+		stopwords[w] = true
+	}
+}
+
+// queryTerms are the terms of q without stopwords, or all of them when q
+// has nothing else.
+func queryTerms(q string) []string {
+	all := terms(q)
+	var out []string
+	for _, t := range all {
+		if !stopwords[t] {
+			out = append(out, t)
+		}
+	}
+	if len(out) == 0 {
+		return all
+	}
+	return out
+}
+
 func factText(f *model.Fact) string {
-	parts := []string{f.Title, f.Title, f.Body, f.ID, string(f.Kind)}
+	// The ID without its kind prefix: "inc_…" would make the word "inc" in
+	// any query about INC-482 match every incident.
+	_, id, _ := strings.Cut(f.ID, "_")
+	parts := []string{f.Title, f.Title, f.Body, id, string(f.Kind)}
 	if a := f.Attrs.Incident; a != nil {
 		parts = append(parts, a.IncidentID, a.Lesson)
 	}
@@ -71,7 +107,7 @@ func newBM25(facts []model.Fact) *bm25 {
 func (x *bm25) score(q string) []float64 {
 	out := make([]float64, len(x.docs))
 	seen := map[string]bool{}
-	for _, t := range terms(q) {
+	for _, t := range queryTerms(q) {
 		if seen[t] {
 			continue
 		}
