@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/ravistakumar/charthouse/internal/config"
 	"github.com/ravistakumar/charthouse/internal/extract"
@@ -131,6 +133,24 @@ func TestStateTracksExtractorVersions(t *testing.T) {
 // Every string in the index reaches agents, so every one is cleaned here,
 // whichever extractor wrote it: one-line fields lose their line breaks,
 // bodies keep theirs, and comments and invisible characters go.
+// A title is one line of a briefing: however long the heading or subject
+// it came from, it is cut on a rune boundary, and cutting is idempotent.
+func TestScrubCapsTitles(t *testing.T) {
+	ix := &model.Index{Facts: []model.Fact{{ID: "dec_1", Title: strings.Repeat("é", 5000), Body: strings.Repeat("b", 3000)}}}
+	scrub(ix)
+	title := ix.Facts[0].Title
+	if len(title) > maxTitle || !utf8.ValidString(title) || !strings.HasSuffix(title, "…") {
+		t.Fatalf("title of %d bytes: %q", len(title), title)
+	}
+	if len(ix.Facts[0].Body) != 3000 {
+		t.Fatal("body cut")
+	}
+	scrub(ix)
+	if ix.Facts[0].Title != title {
+		t.Fatal("not idempotent")
+	}
+}
+
 func TestScrubCleansEveryString(t *testing.T) {
 	ix := &model.Index{
 		Components: []model.Component{{ID: "cmp_1", Name: "svc‮", Root: "svc"}},

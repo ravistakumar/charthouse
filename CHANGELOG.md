@@ -29,8 +29,9 @@ may change formats and tools.
   `GIT_NO_LAZY_FETCH` prevents this only from git 2.44. Every transport,
   including any remote helper the repository's config allows by name, is
   now switched off on each call.
-- A reverted commit's subject is cut to 200 bytes in the revert's title; a
-  commit message of any length used to be quoted whole.
+- Titles are cut to 512 bytes, and a reverted commit's subject to 200 in
+  the revert's title. An ADR or postmortem heading, or a commit subject, of
+  any length used to become one line of a briefing whole.
 - An index read from the cache or from `--index` passes the sanitiser
   again before it is served, so an edited or shared index file cannot carry
   control characters or HTML comments into briefings.
