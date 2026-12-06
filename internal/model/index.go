@@ -11,12 +11,15 @@ const FormatVersion = 1
 
 // Header describes the repository state an index was built from.
 type Header struct {
-	Format  int            `json:"format"`
-	Head    string         `json:"head,omitempty"`
-	Dirty   bool           `json:"dirty"`
-	Shallow bool           `json:"shallow"`
-	State   string         `json:"state"`
-	Counts  map[string]int `json:"counts"`
+	Format  int    `json:"format"`
+	Head    string `json:"head,omitempty"`
+	Dirty   bool   `json:"dirty"`
+	Shallow bool   `json:"shallow"`
+	// NoHistory is set when the history pass was skipped on request, so
+	// such an index is never reused by a run that wants history.
+	NoHistory bool           `json:"no_history,omitempty"`
+	State     string         `json:"state"`
+	Counts    map[string]int `json:"counts"`
 }
 
 // Index is everything extracted from one repository state.

@@ -18,6 +18,10 @@ may change formats and tools.
   no component or owner.
 - The HTTP server refuses cross-site browser requests for every method, not
   only for those that change state, as the security policy says.
+- `charthouse index --no-history` no longer leaves a cached index that later
+  runs reuse without the history facts (reverts, co-change). The index
+  header records `no_history`, and only a run that also skips history reuses
+  such an index.
 - Search leaves common English words out of the query, so "what happened
   in INC-482" no longer ranks rules that merely contain "in". Negations and
   modal verbs (not, never, must, should, …) still count.

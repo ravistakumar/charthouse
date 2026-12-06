@@ -99,10 +99,11 @@ func Build(ctx context.Context, r *repo.Repo, opts Options) (*Result, error) {
 
 	inputs := inputGlobs(opts.Extractors, cfg)
 	ix.Header = model.Header{
-		Head:    r.Head,
-		Dirty:   r.Dirty(ctx),
-		Shallow: r.Shallow,
-		State:   state(r.ContentState(snap, func(p string) bool { return matchesAny(inputs, p) }), opts.Extractors),
+		Head:      r.Head,
+		Dirty:     r.Dirty(ctx),
+		Shallow:   r.Shallow,
+		NoHistory: opts.NoHistory,
+		State:     state(r.ContentState(snap, func(p string) bool { return matchesAny(inputs, p) }), opts.Extractors),
 	}
 	ix.Normalize()
 	return &Result{Index: ix, History: h, Config: cfg}, nil

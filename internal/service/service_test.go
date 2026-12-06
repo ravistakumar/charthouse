@@ -130,3 +130,37 @@ func TestInside(t *testing.T) {
 		}
 	}
 }
+
+// An index built with --no-history must not stand in for a full one: the
+// state hash covers content and extractors, not whether history was read.
+func TestNoHistoryCacheIsNotReusedWithHistory(t *testing.T) {
+	r := newRepo(t)
+	idx := filepath.Join(t.TempDir(), "index.jsonl")
+	ctx := context.Background()
+	header := func() string {
+		b, err := os.ReadFile(idx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		line, _, _ := strings.Cut(string(b), "\n")
+		return line
+	}
+	s, err := service.New(ctx, r.Dir, service.Options{IndexPath: idx, NoHistory: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owners(t, s, "services/payments/a.ts")
+	s.Wait()
+	if h := header(); !strings.Contains(h, `"no_history":true`) {
+		t.Fatalf("no-history index not marked: %s", h)
+	}
+	s2, err := service.New(ctx, r.Dir, service.Options{IndexPath: idx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owners(t, s2, "services/payments/a.ts")
+	s2.Wait()
+	if h := header(); strings.Contains(h, "no_history") {
+		t.Fatalf("a run with history reused the no-history cache: %s", h)
+	}
+}

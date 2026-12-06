@@ -210,7 +210,7 @@ func (s *Service) quickState(ctx context.Context) (string, error) {
 
 func (s *Service) loadOrBuild(ctx context.Context) error {
 	if s.opts.IndexPath != "" {
-		if ix, err := readIndex(s.opts.IndexPath); err == nil && ix.Header.Head == s.repo.Head {
+		if ix, err := readIndex(s.opts.IndexPath); err == nil && ix.Header.Head == s.repo.Head && ix.Header.NoHistory == s.opts.NoHistory {
 			// Confirm the cached index matches the work tree by rebuilding
 			// without history; if equal, keep the cached one (which has history).
 			res, err := index.Build(ctx, s.repo, index.Options{Extractors: s.opts.Extractors, NoHistory: true})

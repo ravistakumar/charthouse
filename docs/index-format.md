@@ -20,6 +20,9 @@ One JSON object per line, LF line endings, in this order:
 - `state` hashes the indexed inputs' contents and the name and version of
   every extractor, so a cached index is checked against the work tree, and
   an index built by an older extractor is never reused.
+- `no_history` is present, and true, when the history pass was skipped with
+  `--no-history`. Such an index is only reused by another run that skips
+  history.
 - `counts` counts records of each kind.
 
 ## Determinism
