@@ -12,3 +12,4 @@
 .vscode/
 *.jsonl
 !internal/**/testdata/**/*.jsonl
+/LAUNCH.md

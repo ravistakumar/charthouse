@@ -105,6 +105,18 @@ same standard as any other.
 - Report security issues privately ([`SECURITY.md`](SECURITY.md)), not in an
   issue or pull request.
 
+## How changes are reviewed
+
+- A maintainer reviews every pull request before it is merged; a green CI
+  run is necessary, not sufficient.
+- Reviews look first at the rules in [`AGENTS.md`](AGENTS.md#rules-that-must-hold):
+  nothing written into the indexed repository, byte-identical indexes, a
+  source for every fact, and untrusted repository text kept quoted.
+- A new or changed check needs a look-alike test that must not fire. A false
+  warning costs more than a missed one.
+- Changes to the MCP tools, the index format or the HTTP API are discussed
+  in an issue first, since agents and scripts depend on them.
+
 ## License
 
 By contributing you agree that your contribution is licensed under the
