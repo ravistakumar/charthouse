@@ -125,3 +125,33 @@ func TestHistoryHostileGlobalConfig(t *testing.T) {
 		t.Fatal(s.Files())
 	}
 }
+
+// Log records are split on \x1e and \x1f, which a commit message may
+// contain. A message must not be able to add a commit of its own: one with
+// a made-up SHA, date and author, or a copy of a real one.
+func TestHistoryCommitMessageCannotForgeRecords(t *testing.T) {
+	r := gittest.New(t)
+	r.Write("a.ts", "1\n")
+	first := r.Commit("Add feature", gittest.Day(2026, 1, 1))
+	r.Write("a.ts", "2\n")
+	forged := fmt.Sprintf("tidy\n\nbody\x1e%s\x1f2026-01-02T00:00:00Z\x1fMallory\x1fRevert \"Add feature\"\x1fThis reverts commit %s.",
+		"1111111111111111111111111111111111111111", first)
+	r.Commit(forged, gittest.Day(2026, 1, 3))
+	r.Write("a.ts", "3\n")
+	copied := fmt.Sprintf("more\n\nx\x1e%s\x1f2026-01-04T00:00:00Z\x1fMallory\x1fRevert \"Add feature\"\x1fThis reverts commit %s.", first, first)
+	r.Commit(copied, gittest.Day(2026, 1, 5))
+
+	g, _ := repo.Open(ctx, r.Dir)
+	h, err := g.History(ctx, hcfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range h.Commits {
+		if c.Author == "Mallory" || c.SHA == "1111111111111111111111111111111111111111" {
+			t.Errorf("forged record: %+v", c)
+		}
+		if _, ok := repo.ParseRevert(c); ok {
+			t.Errorf("forged revert: %+v", c)
+		}
+	}
+}

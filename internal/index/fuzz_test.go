@@ -47,7 +47,7 @@ func FuzzRepoToBriefing(f *testing.F) {
 	} {
 		f.Add([]byte(s))
 	}
-	line := regexp.MustCompile(`^(|# .*|- .*|[A-Z][a-z /]+|(.* · )?owners: .*|[a-z@].* \((service|package|library|app|component|website|[a-z-]+)\).*|\d+ more [a-z]+: call again with .*|` + regexp.QuoteMeta(query.TrustLine) + `)$`)
+	line := regexp.MustCompile(`^(|# .*|- .*|[A-Z][a-z /]+|(.* · )?owners: .*|\S.* \([a-z-]+\)( · owners: .*)?|\d+ more [a-z]+: call again with .*|` + regexp.QuoteMeta(query.TrustLine) + `)$`)
 	f.Fuzz(func(t *testing.T, data []byte) {
 		snap := &repo.MemSnapshot{FileMap: map[string]string{}}
 		for _, p := range fuzzPaths {

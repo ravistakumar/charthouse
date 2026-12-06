@@ -192,7 +192,9 @@ func matchesAny(globs []string, p string) bool {
 //   - 2: a CODEOWNERS pattern ending in "/" also matches the directory itself.
 //   - 3: every string in the index is cleaned (scrub), and paths with
 //     control or format characters are skipped.
-const StagesVersion = 3
+//   - 4: "(!)" in repository text becomes "[!]"; history records that git
+//     did not list are dropped.
+const StagesVersion = 4
 
 // state folds the stages version, the extractor set and their versions into
 // the content state, so a cached index built by other code is never taken

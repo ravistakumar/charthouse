@@ -135,7 +135,7 @@ func TestScrubCleansEveryString(t *testing.T) {
 	ix := &model.Index{
 		Components: []model.Component{{ID: "cmp_1", Name: "svc‮", Root: "svc"}},
 		Facts: []model.Fact{{
-			ID: "own_1", Kind: model.Ownership, Title: "a\nb <!-- hidden -->​c d",
+			ID: "own_1", Kind: model.Ownership, Title: "a\nb <!-- hidden -->\u200bc\u2028d (!) e",
 			Body:    "line one\n\n  indented <!-- x -->\x00",
 			Sources: []model.Source{{Path: "p\x1b[2J.md", Start: 1, End: 1}},
 			Attrs: model.Attrs{
@@ -148,10 +148,10 @@ func TestScrubCleansEveryString(t *testing.T) {
 	scrub(ix)
 	f := ix.Facts[0]
 	for got, want := range map[string]string{
-		f.Title:                     "a b c d",
+		f.Title:                     "a b c d [!] e",
 		f.Body:                      "line one\n\n  indented",
 		f.Sources[0].Path:           "p[2J.md",
-		f.Attrs.Ownership.Owners[0]: "@a - (!) b",
+		f.Attrs.Ownership.Owners[0]: "@a - [!] b",
 		f.Attrs.Extra["k"]:          "v",
 		ix.Components[0].Name:       "svc",
 		ix.Warnings[0].Message:      "bad]0;title file",

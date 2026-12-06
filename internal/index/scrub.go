@@ -13,15 +13,19 @@ import (
 // format or line-separator characters does not depend on each extractor
 // remembering to sanitise. Fields named Body keep their line breaks; every
 // other string is one line, so a crafted value cannot forge a line of a
-// briefing. It walks the structs by reflection, so new fields are covered.
+// briefing, and "(!)", the marker of a stale rule, becomes "[!]". It walks the structs by reflection, so new fields are covered.
 func scrub(ix *model.Index) {
 	scrubValue(reflect.ValueOf(ix).Elem(), false)
 }
 
 var flatten = strings.NewReplacer("\n", " ", "\t", " ")
 
+// marker is how briefings flag a rule that no longer matches the
+// repository. Repository text may not borrow it.
+var marker = strings.NewReplacer("(!)", "[!]")
+
 func scrubString(s string, multiline bool) string {
-	s = md.Clean(s)
+	s = marker.Replace(md.Clean(s))
 	if multiline {
 		return strings.TrimRight(s, " \t\n")
 	}

@@ -23,6 +23,12 @@ may change formats and tools.
   in a CODEOWNERS file reached briefings, search results and `doctor`
   output as written. One-line fields also lose any line break, so repository
   text cannot forge a line of a briefing.
+- A commit message could add history records of its own: the log is split
+  on bytes a message may contain, so one message could invent a revert with
+  a made-up SHA, date and author, and the briefing would cite it. Records
+  whose SHA `git rev-list` does not list exactly once are now dropped.
+- Repository text that contains `(!)`, the marker of a stale rule, shows it
+  as `[!]`, so a rule cannot pass itself off as one Charthouse flagged.
 - The sanitiser turns the line and paragraph separators U+2028 and U+2029
   into spaces; many viewers show them as line breaks.
 - Files whose path contains control, format or separator characters, or is

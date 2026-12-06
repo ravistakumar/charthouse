@@ -26,13 +26,19 @@ func (r *Repo) History(ctx context.Context, cfg config.HistoryConfig) (*History,
 		return nil, err
 	}
 	since := head.AddDate(0, -cfg.Months, 0).UTC().Format(time.RFC3339)
-	out, err := Git(ctx, r.Root, "log", "--no-merges", "-z", "--name-status", "-M",
-		"--no-ext-diff", "--no-textconv", "--format=%x1e%H%x1f%cI%x1f%an%x1f%s%x1f%b",
-		"--since="+since, "-n", strconv.Itoa(cfg.MaxCommits), r.Head, "--")
+	limits := []string{"--no-merges", "--since=" + since, "-n", strconv.Itoa(cfg.MaxCommits), r.Head, "--"}
+	out, err := Git(ctx, r.Root, append([]string{"log", "-z", "--name-status", "-M",
+		"--no-ext-diff", "--no-textconv", "--format=%x1e%H%x1f%cI%x1f%an%x1f%s%x1f%b"}, limits...)...)
 	if err != nil {
 		return nil, err
 	}
-	all := parseLog(string(out))
+	// The same commits, one SHA per line, with no message text that could
+	// imitate the record separators above.
+	list, err := Git(ctx, r.Root, append([]string{"rev-list"}, limits...)...)
+	if err != nil {
+		return nil, err
+	}
+	all := genuine(parseLog(string(out)), strings.Fields(string(list)))
 	// Renames and deletions, oldest first so chains resolve forward.
 	for i := len(all) - 1; i >= 0; i-- {
 		c := all[i]
@@ -62,6 +68,35 @@ func (r *Repo) History(ctx context.Context, cfg config.HistoryConfig) (*History,
 	}
 	return h, nil
 }
+
+// genuine keeps the records whose SHA git listed for the range, each
+// exactly once, and whose date parses. A commit message may contain the
+// \x1e and \x1f that separate records, and so add records of its own: one
+// with a made-up SHA is dropped, and one that copies a real SHA is dropped
+// together with the real record, since the two cannot be told apart.
+func genuine(records []Commit, shas []string) []Commit {
+	listed := map[string]bool{}
+	for _, s := range shas {
+		listed[s] = true
+	}
+	count := map[string]int{}
+	for _, c := range records {
+		count[c.SHA]++
+	}
+	var out []Commit
+	for _, c := range records {
+		if !listed[c.SHA] || count[c.SHA] != 1 || !shaRe.MatchString(c.SHA) {
+			continue
+		}
+		if _, err := time.Parse(time.RFC3339, c.Date); err != nil {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+var shaRe = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
 func parseLog(out string) []Commit {
 	var commits []Commit
