@@ -16,8 +16,20 @@ import (
 var Timeout = 30 * time.Second
 
 // hardening are flags that stop repository or user config from running
-// programs (fsmonitor, external diff, textconv) or changing output.
+// programs (fsmonitor, external diff, textconv) or changing output, and
+// that switch off every transport: a partial clone would otherwise fetch
+// missing objects from a remote its own config names, with a transport
+// command (core.sshCommand) its config sets. GIT_NO_LAZY_FETCH covers that
+// only from git 2.44. A -c flag outranks the repository's own
+// protocol.<name>.allow.
 var hardening = []string{
+	"-c", "protocol.allow=never",
+	"-c", "protocol.file.allow=never",
+	"-c", "protocol.git.allow=never",
+	"-c", "protocol.ssh.allow=never",
+	"-c", "protocol.http.allow=never",
+	"-c", "protocol.https.allow=never",
+	"-c", "protocol.ext.allow=never",
 	"-c", "core.fsmonitor=false",
 	"-c", "core.quotepath=false",
 	"-c", "log.showSignature=false",

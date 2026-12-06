@@ -23,6 +23,14 @@ may change formats and tools.
   in a CODEOWNERS file reached briefings, search results and `doctor`
   output as written. One-line fields also lose any line break, so repository
   text cannot forge a line of a briefing.
+- Git calls cannot reach a remote. In a partial clone, git fetches missing
+  objects on demand from the remote the repository's own config names,
+  through the transport command that config may set (`core.sshCommand`);
+  `GIT_NO_LAZY_FETCH` prevents this only from git 2.44. Every transport is
+  now switched off on each call, whatever the repository's config allows.
+- An index read from the cache or from `--index` passes the sanitiser
+  again before it is served, so an edited or shared index file cannot carry
+  control characters or HTML comments into briefings.
 - A commit message could add history records of its own: the log is split
   on bytes a message may contain, so one message could invent a revert with
   a made-up SHA, date and author, and the briefing would cite it, or copy a

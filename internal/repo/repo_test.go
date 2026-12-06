@@ -171,3 +171,19 @@ func TestRepositoryFiltersNeverRun(t *testing.T) {
 		}
 	}
 }
+
+// A partial clone fetches missing objects on demand from its promisor
+// remote, whose URL and transport command (core.sshCommand) come from the
+// repository's config. GIT_NO_LAZY_FETCH stops that only from git 2.44, so
+// every transport is also switched off: no git call may reach a remote,
+// even when the repository's config allows the protocol.
+func TestGitReachesNoRemote(t *testing.T) {
+	src := gittest.New(t)
+	src.Write("a.md", "x\n")
+	src.Commit("init", gittest.Day(2026, 1, 1))
+	r := gittest.New(t)
+	r.Git("config", "protocol.file.allow", "always")
+	if _, err := repo.Git(ctx, r.Dir, "ls-remote", "file://"+src.Dir); err == nil || !strings.Contains(err.Error(), "not allowed") {
+		t.Fatalf("ls-remote of a file:// URL: err = %v", err)
+	}
+}
