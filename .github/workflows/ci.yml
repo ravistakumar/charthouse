@@ -30,3 +30,4 @@ jobs:
         with:
           go-version-file: go.mod # the go directive: the oldest Go we support
       - run: make check
+      - run: make demo # the walkthrough in examples/demo must keep working

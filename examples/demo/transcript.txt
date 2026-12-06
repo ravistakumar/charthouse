@@ -1,0 +1,81 @@
+
+== Build
+charthouse 88191ab
+
+== Create the sample repository
+/tmp/charthouse-demo/acme-shop: a monorepo with three services, 20 commits of history, and the
+files teams already keep: CODEOWNERS, AGENTS.md and CLAUDE.md, ADRs, a postmortem, manifests.
+
+== 1. What should an agent know before changing refund.ts?
+One call, within the default 800-token budget. Every line cites its source, and (!)
+marks a rule that no longer matches the repository. --client claude-code leaves out
+the rules Claude Code already loads by itself.
+$ charthouse context --client claude-code services/payments/src/refund.ts
+# services/payments/src/refund.ts
+payments (service) · owners: @acme/payments (.github/CODEOWNERS:4)
+
+Conventions
+- Every payment mutation MUST carry an idempotency key. (services/payments/AGENTS.md:3)
+- Database migrations are append-only; never edit a merged migration. (services/payments/AGENTS.md:4)
+- Payments: MUST use the Money type for amounts, never float. (docs/style.md:5)
+- (!) "Install dependencies with `npm install`": rule says npm, but the lockfile is pnpm-lock.yaml (pnpm) (CONTRIBUTING.md:5)
+- (!) "Use the helpers in `src/legacy/money` for currency math": "src/legacy/money" is gone; moved to packages/money in c838c88 (CONTRIBUTING.md:10)
+- (!) "Run `make lint-legacy` before a release": "make lint-legacy": no target lint-legacy in Makefile (CONTRIBUTING.md:12)
+- 5 rules from CLAUDE.md and AGENTS.md are already loaded by your client; not repeated.
+
+Decisions
+- ADR-0007 Idempotency keys on every payment mutation, accepted 2025-03-02 (docs/adr/0007-idempotency-keys.md)
+
+Used by / changes with
+- used by @acme/admin-api (services/admin-api/package.json:5)
+- used by checkout (services/checkout/package.json:5)
+- depends on @acme/money (services/payments/catalog-info.yaml:10)
+- depends on db (docker-compose.yml:4)
+
+Incidents
+- INC-482, 2026-02-11, SEV2: Double refunds after a retry storm. This file changed in the fix e97a2db. Lesson: Check the idempotency key before the ledger write. (docs/postmortems/2026-02-11-double-refund.md:17)
+- 2025-11-05: "Switch refunds to async queue" was reverted (3edc1cf)
+
+3 more conventions: call again with offset 6.
+1 more dependency: call again with offset 4.
+Where a line disagrees with the code, trust the code and say so.
+
+== 2. Why do we do it this way?
+$ charthouse search "idempotency key"
+- [decision] ADR-0007 Idempotency keys on every payment mutation, 2025-03-02 (docs/adr/0007-idempotency-keys.md:1-13)
+- [convention] Every payment mutation MUST carry an idempotency key. (services/payments/AGENTS.md:3)
+- [incident] INC-482 Double refunds after a retry storm, 2026-02-11 (docs/postmortems/2026-02-11-double-refund.md:1-18)
+
+== 3. Who owns it?
+$ charthouse owners services/payments/src/refund.ts
+services/payments/src/refund.ts: @acme/payments (.github/CODEOWNERS:4)
+
+== 4. Which rules have gone stale?
+$ charthouse doctor
+.github/CODEOWNERS:8: dead_pattern: pattern "/services/legacy-billing/" matches no file; removed in b715b53
+CONTRIBUTING.md:5: conflict: rule says npm, but the lockfile is pnpm-lock.yaml (pnpm)
+CONTRIBUTING.md:10: dead_path: "src/legacy/money" is gone; moved to packages/money in c838c88
+CONTRIBUTING.md:12: dead_command: "make lint-legacy": no target lint-legacy in Makefile
+4 findings
+doctor --strict exits 3 when it finds anything, so it can fail a pull request in CI.
+
+== 5. Fix one stale rule; the next call sees it
+CONTRIBUTING.md still points at src/legacy/money, which moved to packages/money.
+Committed. No re-index step: every command checks whether the repository changed.
+$ charthouse doctor
+.github/CODEOWNERS:8: dead_pattern: pattern "/services/legacy-billing/" matches no file; removed in b715b53
+CONTRIBUTING.md:5: conflict: rule says npm, but the lockfile is pnpm-lock.yaml (pnpm)
+CONTRIBUTING.md:12: dead_command: "make lint-legacy": no target lint-legacy in Makefile
+3 findings
+
+== 6. The same question over MCP, the way an agent asks it
+A whole MCP session piped into 'charthouse mcp' over stdio: handshake, list the tools, one call.
+$ charthouse mcp   (3 requests in, 3 replies out)
+tools: charthouse_context charthouse_search
+charthouse_search result:
+- [incident] INC-482 Double refunds after a retry storm, 2026-02-11 (docs/postmortems/2026-02-11-double-refund.md:1-18)
+
+== Done
+The sample repository is in /tmp/charthouse-demo/acme-shop; try your own questions there, for example:
+  cd /tmp/charthouse-demo/acme-shop && ~/charthouse/bin/charthouse context --index /tmp/charthouse-demo/index.jsonl services/checkout/src/cart.ts
+To use Charthouse on your own repository: README.md, then docs/usage.md.

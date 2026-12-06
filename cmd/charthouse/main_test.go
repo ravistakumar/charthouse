@@ -218,16 +218,20 @@ func TestDoctorStrictOnFixture(t *testing.T) {
 }
 
 // The README shows the refund briefing; it must be the real output.
+// TestReadmeShowsRealBriefing keeps the sample briefing shown in the README,
+// the demo walkthrough and the demo transcript equal to the real one.
 func TestReadmeShowsRealBriefing(t *testing.T) {
-	readme, err := os.ReadFile("../../README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
 	golden, err := os.ReadFile("testdata/refund.golden")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(readme), string(golden)) {
-		t.Fatal("README.md's sample briefing differs from testdata/refund.golden; copy the golden into the README")
+	for _, f := range []string{"../../README.md", "../../examples/demo/README.md", "../../examples/demo/transcript.txt"} {
+		doc, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(doc), string(golden)) {
+			t.Errorf("%s: the sample briefing differs from testdata/refund.golden; copy the golden in (and rerun make demo for the transcript)", f)
+		}
 	}
 }

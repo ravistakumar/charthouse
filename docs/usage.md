@@ -344,7 +344,7 @@ clone turns the history-based parts off, see
 [troubleshooting](#troubleshooting)):
 
 ```yaml
-- uses: actions/checkout@v4
+- uses: actions/checkout@v7
   with: { fetch-depth: 0 }
 - run: go install github.com/ravistakumar/charthouse/cmd/charthouse@latest
 - run: charthouse doctor --strict
