@@ -7,6 +7,20 @@ may change formats and tools.
 
 ## [Unreleased]
 
+### Fixed
+
+- A list item keeps the line that introduces its list, or else its section
+  heading, so a rule such as "Adding an exported identifier" listed under
+  "The following are not breaking:" is no longer shown as an instruction.
+  Search also finds list items by that context. (The rules extractor is now
+  version 3, so existing caches rebuild.)
+- A briefing always starts with its path heading, also for files that have
+  no component or owner.
+- The HTTP server refuses cross-site browser requests for every method, not
+  only for those that change state, as the security policy says.
+- `charthouse serve` no longer prints "charthouse:" twice, and no longer
+  says it is serving before the port is open.
+
 ## [0.1.0] - not yet released
 
 The first version: a deterministic index of what a repository already says

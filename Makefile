@@ -33,7 +33,7 @@ cross: ## Check that linux and windows builds compile, and that tests pass witho
 
 check: lint test cross ## Everything CI runs; run before opening a pull request
 
-fixture: ## Build the acme-shop sample repo into $$FX (default: a new temp directory)
+fixture: ## Build the acme-shop sample repo into FX=DIR (default: a new temp directory)
 	go run ./internal/fixture/mkfixture -out $${FX:-$$(mktemp -d)}
 
 clean: ## Remove build output
