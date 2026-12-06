@@ -28,6 +28,8 @@ may change formats and tools.
   through the transport command that config may set (`core.sshCommand`);
   `GIT_NO_LAZY_FETCH` prevents this only from git 2.44. Every transport is
   now switched off on each call, whatever the repository's config allows.
+- A reverted commit's subject is cut to 200 bytes in the revert's title; a
+  commit message of any length used to be quoted whole.
 - An index read from the cache or from `--index` passes the sanitiser
   again before it is served, so an edited or shared index file cannot carry
   control characters or HTML comments into briefings.

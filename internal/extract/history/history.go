@@ -33,6 +33,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ravistakumar/charthouse/internal/config"
 	"github.com/ravistakumar/charthouse/internal/extract"
@@ -53,7 +54,7 @@ type extractor struct{}
 func New() extract.Extractor { return extractor{} }
 
 func (extractor) Name() string                  { return Name }
-func (extractor) Version() int                  { return 2 } // 2: commits read via cat-file; revert line must stand alone
+func (extractor) Version() int                  { return 3 } // 2: cat-file history, lone revert line; 3: subject capped
 func (extractor) Phase() extract.Phase          { return extract.PhaseKnowledge }
 func (extractor) UsesHistory() bool             { return true }
 func (extractor) Inputs(config.Config) []string { return nil }
@@ -119,7 +120,7 @@ func reverts(ctx context.Context, in extract.Input, out extract.Emitter) error {
 		for _, f := range files {
 			scope.Patterns = append(scope.Patterns, model.Pattern{Dialect: "glob", Expr: f})
 		}
-		title := fmt.Sprintf("%q was reverted", target.Subject)
+		title := fmt.Sprintf("%q was reverted", capSubject(target.Subject))
 		date := day(c.Date)
 		out.Fact(model.Fact{
 			ID:        model.NewID(model.Incident, "revert", target.SHA),
@@ -137,6 +138,21 @@ func reverts(ctx context.Context, in extract.Input, out extract.Emitter) error {
 		})
 	}
 	return nil
+}
+
+// maxSubject is the most bytes of a commit subject a title quotes.
+const maxSubject = 200
+
+// capSubject cuts s to maxSubject bytes on a rune boundary, ending in "…".
+func capSubject(s string) string {
+	if len(s) <= maxSubject {
+		return s
+	}
+	cut := maxSubject
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
 }
 
 func short(sha string) string {

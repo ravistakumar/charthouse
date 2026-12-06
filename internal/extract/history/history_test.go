@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/ravistakumar/charthouse/internal/config"
 	"github.com/ravistakumar/charthouse/internal/extract"
@@ -246,5 +247,24 @@ func TestAcmeFixture(t *testing.T) {
 		if w.Extractor == "history" {
 			t.Errorf("warning: %+v", w)
 		}
+	}
+}
+
+// A reverted commit's subject is the author's text, of any length: the
+// title keeps at most maxSubject bytes of it.
+func TestRevertTitleCapsSubject(t *testing.T) {
+	archive := []byte("-- src/a.go --\n")
+	long := strings.Repeat("é", 5000)
+	h := &repo.History{Commits: []repo.Commit{
+		{SHA: sha(6), Date: "2025-04-01T10:00:00Z", Subject: "Revert", Body: "This reverts commit " + sha(4) + ".", Files: []string{"src/a.go"}},
+		{SHA: sha(4), Date: "2025-02-01T10:00:00Z", Subject: long, Files: []string{"src/a.go"}},
+	}}
+	c := extracttest.Run(t, history.New(), archive, extracttest.Options{History: h})
+	facts := extracttest.ByKind(c, model.Incident)
+	if len(facts) != 1 {
+		t.Fatalf("facts %+v", facts)
+	}
+	if n := len(facts[0].Title); n > 300 || !utf8.ValidString(facts[0].Title) || !strings.Contains(facts[0].Title, "…") {
+		t.Fatalf("title of %d bytes: %q", n, facts[0].Title)
 	}
 }
