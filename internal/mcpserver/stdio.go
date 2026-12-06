@@ -32,7 +32,7 @@ func Stdio(r io.ReadCloser, w io.WriteCloser, wait time.Duration) mcp.Transport 
 // writes need not end at line boundaries.
 type pending struct {
 	mu        sync.Mutex
-	in, out   []byte
+	in, out   lineBuf
 	requests  int
 	responses int
 }
@@ -49,7 +49,7 @@ func (m message) hasID() bool { return len(m.ID) > 0 && string(m.ID) != "null" }
 func (p *pending) read(b []byte) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.in = lines(append(p.in, b...), func(m message) {
+	p.in.feed(b, func(m message) {
 		if m.Method != "" && m.hasID() {
 			p.requests++
 		}
@@ -59,7 +59,7 @@ func (p *pending) read(b []byte) {
 func (p *pending) wrote(b []byte) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.out = lines(append(p.out, b...), func(m message) {
+	p.out.feed(b, func(m message) {
 		if m.Method == "" && m.hasID() {
 			p.responses++
 		}
@@ -72,30 +72,59 @@ func (p *pending) open() int {
 	return p.requests - p.responses
 }
 
-// lines calls f for each message on every complete line of buf (a line may
-// hold one message or a batch array) and returns the incomplete remainder.
-// Lines that do not parse are left to the SDK to reject.
-func lines(buf []byte, f func(message)) []byte {
-	for {
-		i := bytes.IndexByte(buf, '\n')
+// maxLine is the longest line the counter keeps; the HTTP transport takes
+// requests of up to 1 MiB too. A longer line is not counted (the SDK
+// rejects it or answers it with an error either way).
+const maxLine = 1 << 20
+
+// lineBuf splits a byte stream into lines. Each byte is scanned once, so a
+// long line arriving in small reads costs linear time, and at most maxLine
+// bytes of an unfinished line are kept.
+type lineBuf struct {
+	buf  []byte
+	skip bool // dropping the rest of an over-long line
+}
+
+// feed calls f for each message on every complete line (a line may hold one
+// message or a batch array). Lines that do not parse are left to the SDK
+// to reject.
+func (l *lineBuf) feed(b []byte, f func(message)) {
+	for len(b) > 0 {
+		i := bytes.IndexByte(b, '\n')
 		if i < 0 {
-			return buf
-		}
-		line := bytes.TrimSpace(buf[:i])
-		buf = buf[i+1:]
-		if len(line) > 0 && line[0] == '[' {
-			var batch []message
-			if json.Unmarshal(line, &batch) == nil {
-				for _, m := range batch {
-					f(m)
+			if !l.skip {
+				l.buf = append(l.buf, b...)
+				if len(l.buf) > maxLine {
+					l.buf, l.skip = l.buf[:0], true
 				}
 			}
-			continue
+			return
 		}
-		var m message
-		if json.Unmarshal(line, &m) == nil {
-			f(m)
+		if !l.skip {
+			l.buf = append(l.buf, b[:i]...)
+			if len(l.buf) <= maxLine {
+				parse(l.buf, f)
+			}
 		}
+		l.buf, l.skip = l.buf[:0], false
+		b = b[i+1:]
+	}
+}
+
+func parse(line []byte, f func(message)) {
+	line = bytes.TrimSpace(line)
+	if len(line) > 0 && line[0] == '[' {
+		var batch []message
+		if json.Unmarshal(line, &batch) == nil {
+			for _, m := range batch {
+				f(m)
+			}
+		}
+		return
+	}
+	var m message
+	if json.Unmarshal(line, &m) == nil {
+		f(m)
 	}
 }
 

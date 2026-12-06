@@ -43,6 +43,10 @@ may change formats and tools.
   for `/code/repo`) is now recognised as inside the repository and refused.
 - Files whose path contains control, format or separator characters, or is
   not valid UTF-8, are not indexed (paths are cited to agents).
+- `charthouse mcp` no longer rescans its whole input buffer on every read:
+  one long line on stdin took quadratic time and unbounded memory (32 MiB
+  took over 4 s). Each byte is now scanned once and at most 1 MiB of an
+  unfinished line is kept.
 - CODEOWNERS owners must look like `@user`, `@org/team` or an email
   address; other tokens are skipped with a warning.
 

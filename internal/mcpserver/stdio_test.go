@@ -65,3 +65,25 @@ func TestPendingCounts(t *testing.T) {
 		t.Fatalf("open = %d, want 1", n)
 	}
 }
+
+// A long line arriving in small reads must cost time linear in its length,
+// and the counter must not keep more than maxLine bytes of it. A request on
+// the next line still counts.
+func TestPendingLongLineIsLinearAndBounded(t *testing.T) {
+	p := &pending{}
+	chunk := bytes.Repeat([]byte("a"), 4096)
+	start := time.Now()
+	for range (32 << 20) / len(chunk) {
+		p.read(chunk)
+		if len(p.in.buf) > maxLine {
+			t.Fatalf("buffered %d bytes", len(p.in.buf))
+		}
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("32 MiB in 4 KiB reads took %v", d)
+	}
+	p.read([]byte("\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n"))
+	if p.open() != 1 {
+		t.Fatalf("open %d, want 1", p.open())
+	}
+}
