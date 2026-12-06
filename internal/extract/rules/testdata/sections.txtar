@@ -1,9 +1,13 @@
-A paragraph keeps the heading it sits under (H2 or deeper); list items and
-text under the document title (H1) do not get one.
+A paragraph or list item keeps its context. A list item keeps the line that
+introduces its list (a paragraph or a parent item ending in ":"), else the
+heading it sits under (H2 or deeper). Text under only the document title (H1)
+gets none.
 -- CONTRIBUTING.md --
 # Contributing
 
 Always open an issue before a large change.
+
+- Sign your commits.
 
 ## Contributions made with AI assistance
 
@@ -11,6 +15,20 @@ They are welcome, and held to the same standard as any other. You must
 understand every line you submit.
 
 - Keep the pull request small.
+
+### What counts as a breaking change
+
+- Removing or renaming an exported identifier.
+
+The following are not breaking, and may land in a minor or patch release:
+
+- Adding an exported identifier.
+- Refactoring that leaves the exported API unchanged.
+
+### Releases
+
+- Before tagging:
+  - Update the changelog.
 
 ### Very long heading text that goes on and on well past any reasonable length for a section label here
 

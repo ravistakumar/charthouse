@@ -448,7 +448,7 @@ func TestAcmeFixture(t *testing.T) {
 	}
 }
 
-func TestParagraphKeepsSection(t *testing.T) {
+func TestUnitKeepsSection(t *testing.T) {
 	facts := run(t, "sections.txtar").Facts
 	section := func(title string) string {
 		f := one(t, facts, title)
@@ -457,8 +457,17 @@ func TestParagraphKeepsSection(t *testing.T) {
 	if got := section("They are welcome, and held to the same standard as any other. You must understand every line you submit."); got != "Contributions made with AI assistance" {
 		t.Errorf("paragraph section %q", got)
 	}
-	if got := section("Keep the pull request small."); got != "" {
-		t.Errorf("list item got section %q", got)
+	for item, want := range map[string]string{
+		"Keep the pull request small.":                        "Contributions made with AI assistance",
+		"Removing or renaming an exported identifier.":        "What counts as a breaking change",
+		"Adding an exported identifier.":                      "The following are not breaking, and may land in a minor or patch release",
+		"Refactoring that leaves the exported API unchanged.": "The following are not breaking, and may land in a minor or patch release",
+		"Update the changelog.":                               "Before tagging",
+		"Sign your commits.":                                  "",
+	} {
+		if got := section(item); got != want {
+			t.Errorf("list item %q: section %q, want %q", item, got, want)
+		}
 	}
 	if got := section("Always open an issue before a large change."); got != "" {
 		t.Errorf("paragraph under H1 got section %q", got)

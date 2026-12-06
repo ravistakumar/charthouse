@@ -53,9 +53,9 @@ payments (service) · owners: @acme/payments (.github/CODEOWNERS:4)
 Conventions
 - Every payment mutation MUST carry an idempotency key. (services/payments/AGENTS.md:3)
 - Database migrations are append-only; never edit a merged migration. (services/payments/AGENTS.md:4)
-- MUST use the Money type for amounts, never float. (docs/style.md:5)
+- Payments: MUST use the Money type for amounts, never float. (docs/style.md:5)
 - (!) "Install dependencies with `npm install`": rule says npm, but the lockfile is pnpm-lock.yaml (pnpm) (CONTRIBUTING.md:5)
-- Local overrides go in `local.settings.json`, which git ignores. (CONTRIBUTING.md:6)
+- Setup: Local overrides go in `local.settings.json`, which git ignores. (CONTRIBUTING.md:6)
 - (!) "Use the helpers in `src/legacy/money` for currency math": "src/legacy/money" is gone; moved to packages/money in c838c88 (CONTRIBUTING.md:10)
 - 5 rules from CLAUDE.md and AGENTS.md are already loaded by your client; not repeated.
 
@@ -114,7 +114,7 @@ To try it on the sample repository:
 ```bash
 make fixture FX=/tmp/acme       # a small monorepo with a scripted git history
 charthouse context --repo /tmp/acme services/payments/src/refund.ts
-charthouse doctor --repo /tmp/acme   # reports one dead pattern, one conflict, one dead path
+charthouse doctor --repo /tmp/acme   # 4 findings: a dead pattern, a conflict, a dead path, a dead command
 ```
 
 ## Give it to an agent (MCP)

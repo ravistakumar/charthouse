@@ -28,10 +28,15 @@
 //     rule's file in through "@path" imports (followed up to 5 levels deep,
 //     cycles ignored, only into files that are themselves inputs). An import
 //     of a file missing from the snapshot is a warning.
-//   - Attrs.Convention.Section is, for a paragraph, the nearest heading of
-//     level 2 or deeper it sits under (cut at 80 bytes plus "…"), so prose
-//     like "They are welcome…" keeps its subject. List items and paragraphs
-//     under only the document title get none. The ID ignores it.
+//   - Attrs.Convention.Section is what a rule needs to be read on its own
+//     (cut at 80 bytes plus "…", trailing ":" removed). For a list item it
+//     is the line that introduces it: the nearest enclosing item ending in
+//     ":", else a paragraph ending in ":" just before its list, so "Adding
+//     an exported identifier" under "The following are not breaking:" is
+//     not read as an instruction. Otherwise, for items and paragraphs, it is
+//     the nearest heading of level 2 or deeper they sit under, so prose like
+//     "They are welcome…" keeps its subject. Text under only the document
+//     title gets none. The ID ignores it.
 package rules
 
 import (
@@ -85,7 +90,7 @@ type rulesExtractor struct{}
 func New() extract.Extractor { return rulesExtractor{} }
 
 func (rulesExtractor) Name() string                  { return name }
-func (rulesExtractor) Version() int                  { return 2 }
+func (rulesExtractor) Version() int                  { return 3 }
 func (rulesExtractor) Phase() extract.Phase          { return extract.PhaseKnowledge }
 func (rulesExtractor) Inputs(config.Config) []string { return slices.Clone(inputs) }
 func (rulesExtractor) UsesHistory() bool             { return false }
@@ -278,26 +283,54 @@ func isRule(units []md.Unit, i int) bool {
 
 const maxSection = 80
 
-// section returns the heading a paragraph rule sits under, or "": the
-// nearest preceding heading is always the innermost enclosing one.
+// section returns the context a rule needs to be read on its own, or "".
+// A list item takes the line that introduces it: the nearest enclosing item
+// ending in ":", else a paragraph ending in ":" right before its list. A
+// paragraph, or an item with no such line, takes the nearest heading of
+// level 2 or deeper; the nearest preceding heading is always the innermost
+// enclosing one.
 func section(units []md.Unit, i int) string {
-	if units[i].Kind != md.Para {
+	u := units[i]
+	if u.Kind != md.Para && u.Kind != md.Item {
 		return ""
 	}
-	for j := i - 1; j >= 0; j-- {
+	j := i - 1
+	if u.Kind == md.Item {
+		level := u.Level
+		for ; j >= 0 && units[j].Kind == md.Item; j-- {
+			if units[j].Level >= level {
+				continue
+			}
+			level = units[j].Level
+			if t := collapse(units[j].Text); strings.HasSuffix(t, ":") {
+				return label(t)
+			}
+		}
+		if j >= 0 && units[j].Kind == md.Para {
+			if t := collapse(units[j].Text); strings.HasSuffix(t, ":") {
+				return label(t)
+			}
+		}
+	}
+	for ; j >= 0; j-- {
 		if units[j].Kind != md.Heading {
 			continue
 		}
 		if units[j].Level < 2 {
 			return ""
 		}
-		h := strings.TrimRight(collapse(units[j].Text), ":")
-		if len(h) > maxSection {
-			h = cut(h, maxSection) + "…"
-		}
-		return h
+		return label(collapse(units[j].Text))
 	}
 	return ""
+}
+
+// label trims a trailing ":" and cuts the text at maxSection bytes plus "…".
+func label(t string) string {
+	t = strings.TrimRight(t, ":")
+	if len(t) > maxSection {
+		t = cut(t, maxSection) + "…"
+	}
+	return t
 }
 
 func severity(text string) model.Severity {

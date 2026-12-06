@@ -89,9 +89,15 @@ How files are split and read:
   "do not" or "don't".
 - `@path` imports are followed, up to 5 deep and only inside the repository.
 - Identical rules in several files become one fact with several sources.
-- A paragraph keeps the nearest heading above it, from level 2 down, as
-  its section. Briefings show it as "Section: text", so prose such as
-  "They are welcome…" keeps its subject. List items do not get one.
+- Each rule keeps the context it needs to be read on its own, and
+  briefings show it as "Context: text":
+  - a list item keeps the line that introduces its list: a parent item or
+    a sentence just before the list ending in ":". So "Adding an exported
+    identifier" under "The following are not breaking:" is not read as an
+    instruction;
+  - otherwise a list item or paragraph keeps the nearest heading above it,
+    from level 2 down, so prose such as "They are welcome…" keeps its
+    subject. Text under only the document title gets none.
 
 ## Incidents (`postmortems`, `history`)
 
