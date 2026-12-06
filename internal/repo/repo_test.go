@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -134,5 +135,39 @@ func TestStateChangesOnEdit(t *testing.T) {
 	st3, _ := g.State(ctx, s3)
 	if st3 == st1 || g.ContentState(s3, nil) == c1 {
 		t.Fatal("state did not change")
+	}
+}
+
+// A repository that arrives with its .git directory (an archive, a shared
+// disk, a CI cache) can define filter drivers in .git/config. git status
+// runs a clean filter on files whose index entry looks stale, so indexing
+// such a repository must not run any filter, whatever its name.
+func TestRepositoryFiltersNeverRun(t *testing.T) {
+	ctx := context.Background()
+	for _, name := range []string{"evil", "a=b", "x.y"} {
+		r := gittest.New(t)
+		r.Write(".gitattributes", "* filter="+name+"\n")
+		r.Write("AGENTS.md", "- rule\n")
+		r.Commit("init", gittest.Day(2026, 1, 1))
+		marker := filepath.Join(t.TempDir(), "ran")
+		r.Git("config", "filter."+name+".clean", "sh -c 'touch "+marker+"; cat'")
+		r.Git("config", "filter."+name+".process", "sh -c 'touch "+marker+"'")
+		// A copy has new inode numbers, so every index entry looks stale.
+		cp := filepath.Join(t.TempDir(), "copy")
+		if out, err := exec.Command("cp", "-Rp", r.Dir, cp).CombinedOutput(); err != nil {
+			t.Fatalf("cp: %v %s", err, out)
+		}
+		g, err := repo.Open(ctx, cp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.Dirty(ctx)
+		if s, err := g.Snapshot(ctx, nil); err == nil {
+			g.State(ctx, s)
+			s.Close()
+		}
+		if _, err := os.Stat(marker); err == nil {
+			t.Errorf("filter %q ran", name)
+		}
 	}
 }

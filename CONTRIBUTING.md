@@ -19,7 +19,7 @@ Issues labelled `good first issue` are small and self-contained.
 
 ## Setup
 
-You need Go 1.26 or later and git 2.30 or later. Nothing else: no service to
+You need Go 1.26 or later and git 2.31 or later. Nothing else: no service to
 start, no network during tests.
 
 ```bash

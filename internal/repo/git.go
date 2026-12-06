@@ -3,6 +3,7 @@ package repo
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -27,18 +28,86 @@ var hardening = []string{
 
 // Git runs git in dir with hardened flags and environment and returns
 // stdout. Stderr is folded into the error.
+//
+// The repository's own config is untrusted: it may come with the
+// repository (an archive, a shared disk, a CI cache). Besides the flags
+// above, every filter driver it defines is switched off for the call, since
+// git status runs a driver's clean command on files whose index entry looks
+// stale. The overrides go through GIT_CONFIG_COUNT, which, unlike -c, takes
+// any driver name literally.
 func Git(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append(append([]string{}, hardening...), args...)...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(),
+	env := baseEnv()
+	if len(args) > 0 && args[0] != "version" && args[0] != "config" {
+		drivers, err := filterDrivers(ctx, dir)
+		if err != nil {
+			return nil, err
+		}
+		env = withConfig(env, drivers)
+	}
+	return run(ctx, dir, env, args)
+}
+
+func baseEnv() []string {
+	return append(os.Environ(),
 		"GIT_OPTIONAL_LOCKS=0",
 		"GIT_NO_LAZY_FETCH=1",
 		"GIT_TERMINAL_PROMPT=0",
 		"GIT_PAGER=cat",
 		"LC_ALL=C",
 	)
+}
+
+// filterDrivers lists the filter drivers that git config defines for dir,
+// from any scope. Reading config runs nothing.
+func filterDrivers(ctx context.Context, dir string) ([]string, error) {
+	out, err := run(ctx, dir, baseEnv(), []string{"config", "-z", "--get-regexp", `^filter\.`})
+	if err != nil {
+		var x *exec.ExitError
+		if errors.As(err, &x) && x.ExitCode() == 1 {
+			return nil, nil // no filter.* keys
+		}
+		return nil, err
+	}
+	seen := map[string]bool{}
+	var names []string
+	for _, entry := range strings.Split(string(out), "\x00") {
+		key, _, _ := strings.Cut(entry, "\n")
+		i := strings.LastIndexByte(key, '.')
+		if !strings.HasPrefix(key, "filter.") || i <= len("filter.") {
+			continue
+		}
+		if name := key[len("filter."):i]; !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
+// withConfig appends config entries that switch off each filter driver,
+// after any GIT_CONFIG_COUNT entries the environment already has.
+func withConfig(env []string, drivers []string) []string {
+	if len(drivers) == 0 {
+		return env
+	}
+	n, _ := strconv.Atoi(os.Getenv("GIT_CONFIG_COUNT"))
+	for _, d := range drivers {
+		for _, kv := range [][2]string{{"clean", ""}, {"smudge", ""}, {"process", ""}, {"required", "false"}} {
+			env = append(env,
+				fmt.Sprintf("GIT_CONFIG_KEY_%d=filter.%s.%s", n, d, kv[0]),
+				fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", n, kv[1]))
+			n++
+		}
+	}
+	return append(env, fmt.Sprintf("GIT_CONFIG_COUNT=%d", n))
+}
+
+func run(ctx context.Context, dir string, env, args []string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", append(append([]string{}, hardening...), args...)...)
+	cmd.Dir = dir
+	cmd.Env = env
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -53,7 +122,7 @@ func Git(ctx context.Context, dir string, args ...string) ([]byte, error) {
 }
 
 // MinGit is the oldest git version Charthouse supports.
-var MinGit = [2]int{2, 30}
+var MinGit = [2]int{2, 31} // GIT_CONFIG_COUNT
 
 func checkVersion(ctx context.Context, dir string) error {
 	out, err := Git(ctx, dir, "version")

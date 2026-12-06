@@ -25,7 +25,7 @@ inside a test, such as starting a server; they too are copied from real runs.
 
 ## Install
 
-You need **Go 1.26 or later** and **git 2.30 or later**. Charthouse is one
+You need **Go 1.26 or later** and **git 2.31 or later**. Charthouse is one
 static binary; there is no service, database or container.
 
 From a clone (works today):

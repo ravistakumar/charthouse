@@ -9,6 +9,14 @@ may change formats and tools.
 
 ### Security
 
+- **A repository's own git config could run a command during indexing.**
+  `git status`, which Charthouse runs to tell whether the work tree has
+  changes, runs the clean command of a filter driver on files whose index
+  entry looks stale. A repository that arrives with its `.git` directory (an
+  archive, a shared disk, a CI cache) could define one in `.git/config` and
+  have it run by `charthouse index`, any other command, or every refresh of
+  `serve`. Every git call now switches off all filter drivers that config
+  defines. Git 2.31 or later is now required (for `GIT_CONFIG_COUNT`).
 - Every string in the index now passes the sanitiser, whichever extractor
   produced it. CODEOWNERS patterns and owners did not, so an HTML comment, a
   control character (including terminal escape sequences) or invalid UTF-8
