@@ -225,32 +225,64 @@ def parse_transcript(path):
     }
 
 
+# The agent could have changed the clone's .git/config. Every git call made
+# while scoring (ours and the rule checks') overrides the settings that run a
+# program, and ignores system and global config.
+SAFE_GIT = {"core.hooksPath": "/dev/null", "core.fsmonitor": "false", "diff.external": "",
+            "core.pager": "cat", "core.sshCommand": "false", "protocol.allow": "never"}
+
+
+def scoring_env(work):
+    env = go_env(work)
+    env.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+                "GIT_CONFIG_COUNT": str(len(SAFE_GIT)), "GIT_EXTERNAL_DIFF": "", "GIT_PAGER": "cat"})
+    for i, (k, v) in enumerate(SAFE_GIT.items()):
+        env[f"GIT_CONFIG_KEY_{i}"] = k
+        env[f"GIT_CONFIG_VALUE_{i}"] = v
+    return env
+
+
+def write_hidden(repo, path, content):
+    """Write a hidden test file inside repo, never through a symlink."""
+    root = os.path.realpath(repo)
+    full = os.path.join(root, path)
+    parent = os.path.realpath(os.path.dirname(full))
+    if os.path.commonpath([root, parent]) != root:
+        raise RuntimeError(f"hidden file {path} resolves outside the repository")
+    os.makedirs(parent, exist_ok=True)
+    target = os.path.join(parent, os.path.basename(full))
+    if os.path.lexists(target):
+        os.unlink(target)
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, "w") as f:
+        f.write(content)
+    return target
+
+
 def score_run(task, out_dir):
     with open(os.path.join(out_dir, "meta.json")) as f:
         meta = json.load(f)
     repo = os.path.join(meta["work"], task["repo"])
-    env = go_env(meta["work"])
+    env = scoring_env(meta["work"])
     env["BASE"] = task["commit"]
-    sh(["git", "add", "-A", "-N"], cwd=repo, check=False)
+    sh(["git", "add", "-A", "-N"], cwd=repo, env=env, check=False)
     rules = {}
     for r in task.get("rules", []):
         p = sh(["bash", "-c", r["check"]], cwd=repo, env=env, check=False, timeout=600)
         rules[r["id"]] = p.returncode == 0
-    for path, content in task.get("hidden_files", {}).items():
-        full = os.path.join(repo, path)
-        os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
-            f.write(content)
+    written = [write_hidden(repo, path, content) for path, content in task.get("hidden_files", {}).items()]
     verify = True
     if task.get("verify"):
         p = sh(["bash", "-c", task["verify"]], cwd=repo, env=env, check=False, timeout=1200)
         verify = p.returncode == 0
         with open(os.path.join(out_dir, "verify.log"), "w") as f:
             f.write(p.stdout[-20000:])
-    for path in task.get("hidden_files", {}):
-        os.remove(os.path.join(repo, path))
-    diff = sh(["git", "diff", task["commit"], "--stat"], cwd=repo, check=False).stdout
-    sh(["bash", "-c", f"git diff {task['commit']} > {os.path.join(out_dir, 'change.diff')}"], cwd=repo, check=False)
+    for target in written:
+        os.unlink(target)
+    git_diff = ["git", "diff", "--no-ext-diff", "--no-textconv", task["commit"]]
+    diff = sh(git_diff + ["--stat"], cwd=repo, env=env, check=False).stdout
+    with open(os.path.join(out_dir, "change.diff"), "w") as f:
+        subprocess.run(git_diff, cwd=repo, env=env, stdout=f, stderr=subprocess.DEVNULL)
     score = {"rules": rules, "verify": verify, "diffstat": diff.strip().splitlines()[-1:] if diff.strip() else []}
     score.update(parse_transcript(os.path.join(out_dir, "transcript.jsonl")))
     meta["score"] = score
@@ -259,10 +291,15 @@ def score_run(task, out_dir):
     return meta
 
 
-def cmd_run(a):
+def require_sandbox():
     if os.environ.get("BENCH_SANDBOXED") != "1":
-        sys.exit("bench.py run lets an agent run code from other repositories: run it inside a sandbox "
-                 "(no network but the model API, writes confined to $TMPDIR) and set BENCH_SANDBOXED=1")
+        sys.exit("bench.py runs an agent, and code from other repositories and agent-written changes: run it "
+                 "inside a sandbox (no network but the model API, writes confined to $TMPDIR) and set "
+                 "BENCH_SANDBOXED=1")
+
+
+def cmd_run(a):
+    require_sandbox()
     tasks = load_tasks()
     if a.tasks:
         keep = set(a.tasks.split(","))
@@ -296,6 +333,7 @@ def finished_runs():
 
 
 def cmd_score(_):
+    require_sandbox()
     tasks = {t["id"]: t for t in load_tasks()}
     for m in finished_runs():
         score_run(tasks[m["task"]], os.path.join(BENCH, "runs", m["run"]))
