@@ -85,6 +85,10 @@ transcript.
 
 ## Install
 
+> **v0.1.0 is not published yet.** Until it is, install with Go or from a
+> clone, both below. The prebuilt binaries and the MCP Bundle arrive with
+> that release.
+
 Charthouse is one static binary. It needs **git 2.31 or later** at run time,
 and nothing else.
 
@@ -322,6 +326,24 @@ Charthouse is Apache-2.0, and what is in this repository will stay that way:
 self-hosting is not a trial. A hosted version is planned that adds managed
 continuous indexing across an organisation's repositories and team sharing.
 It is not available yet.
+
+## How this was built
+
+With a coding agent, and the commit history says so: the `Co-Authored-By`
+lines name Claude. What stands behind the code:
+
+- **A design and a plan, in the repository:** the
+  [design document](docs/superpowers/specs/2026-12-05-charthouse-design.md),
+  with the research and trade-offs behind it, and the
+  [build plan](docs/superpowers/plans/2026-12-05-charthouse-v0.1.md).
+- **A failing test before each change,** and no weakened test or golden
+  file to make one pass ([`AGENTS.md`](AGENTS.md)).
+- **Real output in the docs.** A test keeps the briefing shown above equal
+  to a golden file, and the examples in [`docs/usage.md`](docs/usage.md) are
+  run by the tests.
+- **Measured, and reported either way.** The first with/without benchmark
+  found no measurable effect, and [`docs/benchmark.md`](docs/benchmark.md)
+  says so.
 
 ## Contributing
 
