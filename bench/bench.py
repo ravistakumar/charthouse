@@ -228,14 +228,14 @@ def parse_transcript(path):
 # The agent could have changed the clone's .git/config. Every git call made
 # while scoring (ours and the rule checks') overrides the settings that run a
 # program, and ignores system and global config.
-SAFE_GIT = {"core.hooksPath": "/dev/null", "core.fsmonitor": "false", "diff.external": "",
+SAFE_GIT = {"core.hooksPath": "/dev/null", "core.fsmonitor": "false",
             "core.pager": "cat", "core.sshCommand": "false", "protocol.allow": "never"}
 
 
 def scoring_env(work):
     env = go_env(work)
     env.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
-                "GIT_CONFIG_COUNT": str(len(SAFE_GIT)), "GIT_EXTERNAL_DIFF": "", "GIT_PAGER": "cat"})
+                "GIT_CONFIG_COUNT": str(len(SAFE_GIT)), "GIT_PAGER": "cat"})
     for i, (k, v) in enumerate(SAFE_GIT.items()):
         env[f"GIT_CONFIG_KEY_{i}"] = k
         env[f"GIT_CONFIG_VALUE_{i}"] = v
@@ -259,10 +259,37 @@ def write_hidden(repo, path, content):
     return target
 
 
+_pristine = {}
+
+
+def restore_git_config(task, repo):
+    """Put back the .git/config the harness made, whatever the agent did to it
+    (diff drivers and the like cannot all be overridden from outside)."""
+    key = task["repo"]
+    if key not in _pristine:
+        tmp = os.path.join(BENCH, "pristine", key)
+        if not os.path.isdir(tmp):
+            os.makedirs(os.path.dirname(tmp), exist_ok=True)
+            sh(["git", "clone", "-q", "--no-local", "--no-checkout", os.path.join(BENCH, "repos", key), tmp])
+            sh(["git", "remote", "remove", "origin"], cwd=tmp)
+        with open(os.path.join(tmp, ".git", "config")) as f:
+            _pristine[key] = f.read()
+    cfg = os.path.join(repo, ".git", "config")
+    if os.path.lexists(cfg):
+        os.unlink(cfg)
+    with open(cfg, "w") as f:
+        f.write(_pristine[key])
+    for name in ("info/attributes",):
+        path = os.path.join(repo, ".git", name)
+        if os.path.lexists(path):
+            os.unlink(path)
+
+
 def score_run(task, out_dir):
     with open(os.path.join(out_dir, "meta.json")) as f:
         meta = json.load(f)
     repo = os.path.join(meta["work"], task["repo"])
+    restore_git_config(task, repo)
     env = scoring_env(meta["work"])
     env["BASE"] = task["commit"]
     sh(["git", "add", "-A", "-N"], cwd=repo, env=env, check=False)

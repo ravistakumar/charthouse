@@ -112,9 +112,12 @@ them; ADRs, `CODEOWNERS` and postmortems add decisions, owners and incidents.
 **[`docs/usage.md`](docs/usage.md)**, whose examples are run by the tests.
 
 > **Status: early (v0.1).** It works and is tested on a scripted sample
-> repository and on real ones, but formats and tools may still change. We
-> have not yet measured whether it improves agents' work; that benchmark is
-> the next milestone. See [what is not there yet](#what-is-not-there-yet).
+> repository and on real ones, but formats and tools may still change. A
+> first with/without benchmark (60 runs of Claude Code, two real
+> repositories) found **no measurable effect yet** on whether the agent
+> follows the repository's written rules: 22 of 30 with Charthouse, 18 of 30
+> without, within noise. It also showed where briefings miss. See
+> [`docs/benchmark.md`](docs/benchmark.md).
 
 ## Why not just an `AGENTS.md`?
 
@@ -249,8 +252,11 @@ it, is
 
 ## What is not there yet
 
-- **No measurement yet.** Whether briefings change what agents do, and by how
-  much, is the next milestone. Until then this README makes no such claim.
+- **No measured benefit yet.** The first benchmark
+  ([`docs/benchmark.md`](docs/benchmark.md)) found no measurable effect on
+  rule adherence, and 17% more input tokens. Agents did not call the tool
+  when only writing tests or docs, and a relevant ADR was not linked to its
+  package. Fixing those comes before any claim.
 - **Only what is written down in the repository.** No model reads free-form
   design docs or infers unwritten conventions, and there are no connectors to
   issue trackers, wikis or incident tools.
