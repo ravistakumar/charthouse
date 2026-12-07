@@ -111,17 +111,97 @@ input tokens.
   Charthouse leaves those out of briefings (`--client claude-code`), so for
   those rules the two arms see the same text.
 
+## What the transcripts show
+
+A second pass over the 60 transcripts, on 2026-12-07, looked for the cause
+of each gap. No new runs were made for it.
+
+**The briefings carried almost nothing specific to the files.**
+This is the main cause.
+- In open-component-model, all four tasks got the same six conventions,
+  whatever path the agent asked about. They were setup and CI notes from
+  `CONTRIBUTING.md` and a warned line from `AGENTS.md`.
+- In opentelemetry-go, every path gets the same six of 118 repository-wide
+  conventions, chosen by file order because all of them have the same scope.
+  The diagnostics rule reached otel-1 only because it happens to be among
+  those six.
+- The test-naming rule that otel-2 needed (`CONTRIBUTING.md:655`) is not in
+  the briefing for any path, so calling the tool would not have helped there.
+
+**No decision was linked to code.**
+- None of the 34 ADRs in open-component-model was linked to any path. Their
+  full text names existing paths in 22 cases, ADR 0024 among them.
+- The cause: the link stage reads only the stored excerpt of an ADR. That
+  excerpt is the "Decision Outcome" section without its subsections, or the
+  first paragraph when that section is only subsections. ADR 0024 names
+  `bindings/go/http` in its subsections, so its excerpt is the context
+  paragraph and holds no path.
+
+**A false warning led every open-component-model briefing.**
+- A line in `AGENTS.md` names `kubernetes/controller` relative to
+  `bindings/go`. The dead-path check flagged it as moved.
+- Lines with a warning are never left out as already loaded, and they rank
+  near the top. So this CI note opened every briefing in that repository.
+
+**The skipped calls were on test-only and doc-only tasks.**
+- The 8 runs that never called the tool were otel-2 and otel-3 (3 runs
+  each) and otel-4 (2 of 3). These tasks only add a test or edit a document.
+- The tool description and the server instructions say to call it "before
+  editing or reviewing code". In those runs the agent instead opened the
+  repository's own `.github/copilot-instructions.md`.
+- The tool was connected and listed in every with-arm run.
+
+**Most of the extra tokens are not Charthouse's output.**
+- The with arm used 1.95M more input tokens in total on the real
+  repositories (+29%; the median per run was +17%).
+- Of that:
+  - About 0.16M is the tool definitions and server instructions. That is
+    roughly 630 tokens, re-read on every model call.
+  - About 0.09M is briefings kept in context for the rest of the run. A
+    briefing is about 400 to 600 tokens.
+  - The rest is how the runs went. ocm-3 alone accounts for 1.41M:
+    - the with-arm runs did the full regeneration, at 33 to 38 turns;
+    - one without-arm run stopped early, after 20 turns, and failed `verify`.
+  - otel-2 and otel-3 cost 19% and 41% more in the with arm, even though no
+    call was made in those runs.
+
+**The rule difference rests largely on one run.**
+- That same early stop in ocm-3 missed both of the task's rules.
+- Without it, the gap on real repositories is two rules.
+
 ## What we change because of it
 
-1. Find out why ADR 0024 was not linked to `bindings/go/http`, the
-   directory its text names, and fix the link stage. Rank decisions above
-   setup and CI notes in a briefing.
-2. Reach the agent when it writes tests or docs, not only code. Hooks or an
-   export to nested `AGENTS.md` files would deliver rules without a tool
-   call; that work moves ahead, as the design planned should the call rate
-   be low.
-3. Rerun with more repetitions, longer and vaguer tasks, and a second agent,
-   before claiming any effect either way.
+These are general fixes, checked against repositories and tests outside the
+benchmark, and not tuned to its ten tasks:
+
+1. **Relevance.**
+   - Rank conventions that apply to the whole repository by how well they
+     match the paths (and, optionally, a short description of the task the
+     agent passes in). File order should not decide.
+   - Show fewer of them when nothing matches.
+   - Prefer lines that state a rule over setup notes.
+2. **Decisions reach code.**
+   - Link an ADR from its full text, not from the stored excerpt.
+   - Keep the outcome's subsections in the excerpt.
+3. **Fewer false warnings.**
+   - Do not flag a path that still exists under the directory a line is
+     about.
+   - Do not let a warned line from an already-loaded file lead a briefing
+     for unrelated paths.
+4. **Adoption.**
+   - The tool description and instructions should say to call the tool for
+     tests and documentation too.
+   - Hooks, or an export to nested `AGENTS.md` files, would deliver rules
+     without a call; they stay planned.
+5. **Size.**
+   - Shorter tool descriptions and instructions.
+   - No boilerplate lines in a briefing.
+6. **Measure again** before claiming any effect either way.
+   - Keep the ten tasks.
+   - Add new tasks, drafted by agents that have not seen these fixes, in at
+     least one more repository.
+   - Run more repetitions.
+   - Report the old results next to the new ones.
 
 ## Reproducing
 
