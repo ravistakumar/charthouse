@@ -9,6 +9,8 @@ and rules that are no longer true are flagged.
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Go 1.26+](https://img.shields.io/badge/go-1.26%2B-00ADD8.svg)](go.mod)
 
+<p align="center"><img src="docs/demo.gif" alt="Charthouse in 30 seconds" width="800"></p>
+
 - **The problem.** Agents start every session knowing nothing about your
   team. The knowledge exists (`AGENTS.md`, `CLAUDE.md`, ADRs, `CODEOWNERS`,
   postmortems, git history) but it is scattered, and the rules files drift
