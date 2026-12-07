@@ -6,9 +6,10 @@
 //   - front matter: Attrs.Extra "paths" and "components" (comma-joined), each
 //     entry resolved as an existing file or directory, a catalog component
 //     name or alias, or kept as a glob when it has wildcards;
-//   - repo paths mentioned in the title, body or lesson: backticked tokens,
-//     or bare tokens containing a "/", that exist in the snapshot as a file
-//     or as a directory holding files. URLs and MIME types never count;
+//   - repo paths mentioned in the title, body or lesson (or, for decisions,
+//     anywhere in the ADR: Attrs.Decision.Mentions): backticked tokens, or
+//     bare tokens containing a "/", that exist in the snapshot as a file or
+//     as a directory holding files. URLs and MIME types never count;
 //   - catalog component names and aliases mentioned as whole words
 //     (case-insensitive; names shorter than 3 bytes and generic words such as
 //     "api" or "core" are skipped);
@@ -161,8 +162,13 @@ func (l *linker) link(f *model.Fact) {
 	if a := f.Attrs.Incident; a != nil && a.Lesson != "" {
 		text += "\n" + a.Lesson
 	}
-	for _, c := range candidates(text) {
+	for _, c := range extract.PathCandidates(text) {
 		l.addPath(&r, c)
+	}
+	if a := f.Attrs.Decision; a != nil {
+		for _, m := range a.Mentions {
+			l.addPath(&r, m)
+		}
 	}
 	l.mentionedComponents(&r, text)
 	if f.Kind == model.Incident {
@@ -236,7 +242,7 @@ func (l *linker) addComponent(r *found, c *model.Component) {
 
 // addPath links raw when, cleaned, it names a file or a directory of files.
 func (l *linker) addPath(r *found, raw string) bool {
-	p, ok := clean(raw)
+	p, ok := extract.CleanPath(raw)
 	if !ok {
 		return false
 	}
@@ -251,55 +257,7 @@ func (l *linker) addPath(r *found, raw string) bool {
 	return true
 }
 
-var (
-	backticked = regexp.MustCompile("`([^`\n]+)`")
-	lineSuffix = regexp.MustCompile(`(?::\d+(?:-\d+)?)+$|#L\d+(?:-L?\d+)?$`)
-	mime       = regexp.MustCompile(`^(?:application|audio|font|image|message|model|multipart|text|video)/[A-Za-z0-9][A-Za-z0-9.+_-]*$`)
-	hexToken   = regexp.MustCompile(`\b[0-9A-Fa-f]{7,40}\b`)
-)
-
-// candidates returns the path-like tokens in text: backticked tokens without
-// spaces, and bare tokens containing a slash.
-func candidates(text string) []string {
-	var out []string
-	for _, m := range backticked.FindAllStringSubmatch(text, -1) {
-		if s := strings.TrimSpace(m[1]); s != "" && !strings.ContainsFunc(s, unicode.IsSpace) {
-			out = append(out, s)
-		}
-	}
-	for _, tok := range strings.FieldsFunc(text, func(r rune) bool { return unicode.IsSpace(r) || r == '`' }) {
-		if _, after, ok := strings.Cut(tok, "]("); ok {
-			tok = after // a Markdown link target
-		}
-		if strings.Contains(tok, "/") {
-			out = append(out, tok)
-		}
-	}
-	return out
-}
-
-// clean normalises a mentioned path to repo-relative form, rejecting URLs
-// and MIME types.
-func clean(s string) (string, bool) {
-	s = strings.TrimLeft(s, "'\"([{<*")
-	s = strings.TrimRight(s, "'\".,;:!?)]}>*")
-	if strings.Contains(s, "://") || strings.HasPrefix(strings.ToLower(s), "www.") || strings.HasPrefix(s, "@") {
-		return "", false
-	}
-	if mime.MatchString(s) {
-		return "", false
-	}
-	s = lineSuffix.ReplaceAllString(s, "")
-	for strings.HasPrefix(s, "./") {
-		s = s[2:]
-	}
-	s = strings.TrimLeft(s, "/")
-	s = strings.TrimRight(s, "/")
-	if s == "" || s == "." || strings.Contains(s, "..") || strings.Contains(s, "//") {
-		return "", false
-	}
-	return s, true
-}
+var hexToken = regexp.MustCompile(`\b[0-9A-Fa-f]{7,40}\b`)
 
 // mentionedComponents links catalog components named as whole words.
 func (l *linker) mentionedComponents(r *found, text string) {

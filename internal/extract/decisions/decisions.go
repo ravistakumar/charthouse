@@ -30,8 +30,12 @@
 //   - Title: the H1 without an "N." / "ADR-N:" prefix (else front matter
 //     title, else the first heading, else the file name, with a warning).
 //   - Body: the "Decision" or "Decision Outcome" section (its own units, not
-//     subsections, joined with newlines), else the first paragraph after the
+//     subsections, joined with newlines; when it has no text of its own, its
+//     subsections with their headings), else the first paragraph after the
 //     title outside Status and Date; sanitized, at most 4096 bytes.
+//   - Attrs.Decision.Mentions: path-like words with a "/" from the whole ADR
+//     outside code blocks (extract.PathCandidates, cleaned with extract.CleanPath),
+//     deduplicated, sorted, at most 64. The link stage keeps those that exist.
 //   - Date: YYYY-MM-DD from front matter, a "Date:" line or list item, a
 //     "## Date" section, or a date-named file.
 //   - Status: accepted/approved/done/decided → active; proposed/draft/
@@ -79,13 +83,33 @@ var DefaultDirs = []string{
 
 const maxBody = 4096
 
+// maxMentions caps the paths kept from one ADR's text for the link stage.
+const maxMentions = 64
+
+// cleanMentions keeps the path-like tokens of an ADR that have a "/" (not
+// its own file; a bare word like `http` is more often a package name),
+// cleaned, deduplicated, sorted and capped.
+func cleanMentions(raw []string, self string) []string {
+	var out []string
+	for _, r := range raw {
+		if c, ok := extract.CleanPath(md.Sanitize(r)); ok && strings.Contains(c, "/") && c != self && len(c) <= 200 {
+			out = append(out, c)
+		}
+	}
+	out = model.SortedSet(out)
+	if len(out) > maxMentions {
+		out = out[:maxMentions]
+	}
+	return out
+}
+
 type extractor struct{}
 
 // New returns the decisions extractor.
 func New() extract.Extractor { return extractor{} }
 
 func (extractor) Name() string         { return Name }
-func (extractor) Version() int         { return 1 }
+func (extractor) Version() int         { return 2 }
 func (extractor) Phase() extract.Phase { return extract.PhaseKnowledge }
 func (extractor) UsesHistory() bool    { return false }
 
@@ -123,6 +147,7 @@ type adr struct {
 	fileDate              string
 	title                 string
 	body                  string
+	mentions              []string
 	date                  string
 	status                model.Status
 	extra                 map[string]string
@@ -292,7 +317,11 @@ func parse(p, dir, base, stem, num, fileDate string, data []byte, warn func(stri
 		decision    []string
 		inDecision  bool // inside the first non-empty decision section
 		decisionEnd bool
+		decLevel    int      // heading level of the decision section
+		sub         []string // its subsections, when it has no text of its own
+		inSub       bool
 		fallback    string
+		mentions    []string
 	)
 	for i, u := range doc.Units {
 		if u.Kind == md.Heading {
@@ -305,11 +334,30 @@ func parse(p, dir, base, stem, num, fileDate string, data []byte, warn func(stri
 				continue
 			}
 			section = normHeading(u.Text)
-			if inDecision && len(decision) > 0 {
+			if (inDecision || inSub) && u.Level > decLevel {
+				// A subsection of the decision: used only when the section
+				// has no text of its own (the outcome is all subsections).
+				inDecision = false
+				if len(decision) > 0 {
+					decisionEnd = true
+				} else {
+					inSub = true
+					sub = append(sub, u.Text)
+				}
+				continue
+			}
+			if (inDecision && len(decision) > 0) || (inSub && len(sub) > 0) {
 				decisionEnd = true
 			}
+			inSub = false
 			inDecision = !decisionEnd && (section == "decision" || section == "decision outcome")
+			if inDecision {
+				decLevel = u.Level
+			}
 			continue
+		}
+		if u.Kind != md.Code {
+			mentions = append(mentions, extract.PathCandidates(u.Text)...)
 		}
 		kv := false
 		if section == "" && u.Kind != md.Code {
@@ -355,6 +403,10 @@ func parse(p, dir, base, stem, num, fileDate string, data []byte, warn func(stri
 			decision = append(decision, u.Text)
 			continue
 		}
+		if inSub {
+			sub = append(sub, u.Text)
+			continue
+		}
 		if fallback == "" && u.Kind == md.Para && !kv {
 			fallback = u.Text
 		}
@@ -379,9 +431,13 @@ func parse(p, dir, base, stem, num, fileDate string, data []byte, warn func(stri
 
 	// Body.
 	body := strings.Join(decision, "\n")
+	if strings.TrimSpace(body) == "" && len(sub) > 0 {
+		body = strings.Join(sub, "\n")
+	}
 	if strings.TrimSpace(body) == "" {
 		body = fallback
 	}
+	a.mentions = cleanMentions(mentions, p)
 	a.body = capBody(md.Sanitize(body))
 
 	// Date.
@@ -686,6 +742,7 @@ func emitDir(adrs []*adr, dir string, in extract.Input, out extract.Emitter, war
 					Number:       a.number,
 					Supersedes:   model.SortedSet(sup[a]),
 					SupersededBy: model.SortedSet(supBy[a]),
+					Mentions:     a.mentions,
 				},
 				Extra: a.extra,
 			},

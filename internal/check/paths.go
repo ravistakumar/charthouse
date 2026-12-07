@@ -130,7 +130,10 @@ func (e *env) deadPaths(f *model.Fact) []model.Check {
 				break
 			}
 		}
-		if alive {
+		// A path that still exists under another directory may be named
+		// relative to it ("kubernetes/controller" for
+		// bindings/go/kubernetes/controller): precision first, keep quiet.
+		if alive || e.tails[strings.TrimSuffix(tok, "/")] {
 			continue
 		}
 		for _, p := range forms {

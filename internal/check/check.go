@@ -13,7 +13,9 @@
 //     under the source's directory, and that history says existed and is
 //     gone. The message names the rename target and commit, or the commit
 //     that removed it. Paths the snapshot never shows (gitignored, the
-//     default and configured ignores, .env files) are never flagged. Without
+//     default and configured ignores, .env files) are never flagged, and
+//     neither is a path that still exists under another directory (it may be
+//     named relative to that directory). Without
 //     history, or with a shallow one, the check does not run.
 //   - dead_command: a convention runs "make <target>" (in a code span, or as
 //     "run make <target>") and no Makefile from the source's directory up to
@@ -125,6 +127,7 @@ type env struct {
 	ix     *model.Index
 	files  []string
 	dirs   map[string]bool
+	tails  map[string]bool // every present path with leading segments dropped
 	lines  map[string][]string
 	ignore []*scope.Matcher
 	makes  map[string]*makefile
@@ -136,6 +139,7 @@ func newEnv(in extract.Input, ix *model.Index) *env {
 		snap: in.Snapshot, h: in.History, cfg: in.Config, ix: ix,
 		files: in.Snapshot.Files(),
 		dirs:  map[string]bool{},
+		tails: map[string]bool{},
 		lines: map[string][]string{},
 		makes: map[string]*makefile{},
 		pkgs:  map[string]*pkgJSON{},
@@ -143,6 +147,17 @@ func newEnv(in extract.Input, ix *model.Index) *env {
 	for _, f := range e.files {
 		for d := path.Dir(f); d != "." && !e.dirs[d]; d = path.Dir(d) {
 			e.dirs[d] = true
+		}
+		for rest := f; ; {
+			_, after, ok := strings.Cut(rest, "/")
+			if !ok {
+				break
+			}
+			e.tails[after] = true
+			for d := path.Dir(after); d != "."; d = path.Dir(d) {
+				e.tails[d] = true
+			}
+			rest = after
 		}
 		if path.Base(f) == ".gitignore" {
 			e.loadGitignore(f)

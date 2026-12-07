@@ -106,6 +106,8 @@ type DecisionAttrs struct {
 	Number       string   `json:"number,omitempty"`
 	Supersedes   []string `json:"supersedes,omitempty"`
 	SupersededBy []string `json:"superseded_by,omitempty"`
+	// Mentions are path-like words from the whole ADR, for the link stage.
+	Mentions []string `json:"mentions,omitempty"`
 }
 
 // IncidentAttrs holds what is specific to incidents and reverts.

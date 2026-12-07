@@ -222,6 +222,27 @@ func TestMADR4(t *testing.T) {
 	}
 }
 
+func TestOutcomeOnlySubsections(t *testing.T) {
+	c := run(t, "outcome_subsections.txtar", nil)
+	noWarnings(t, c)
+	check(t, c, []want{
+		{path: "docs/adr/0024_http_client.md", title: "HTTP Client Configuration", number: "0024", status: model.Proposed, date: "2026-05-25",
+			body: "Construction code lives in `bindings/go/http`"},
+	})
+	f := byPath(c)["docs/adr/0024_http_client.md"]
+	if strings.Contains(f.Body, "Callers import") || strings.Contains(f.Body, "Clients are built") {
+		t.Errorf("body runs past the outcome: %q", f.Body)
+	}
+	if !strings.Contains(f.Body, "per host") {
+		t.Errorf("body misses the second subsection: %q", f.Body)
+	}
+	got := f.Attrs.Decision.Mentions
+	want := []string{"bindings/go/http", "bindings/go/http/spec/config/v1alpha1", "bindings/go/oci"}
+	if !slices.Equal(got, want) {
+		t.Errorf("mentions %q, want %q", got, want)
+	}
+}
+
 func TestMADR2(t *testing.T) {
 	c := run(t, "madr2.txtar", nil)
 	noWarnings(t, c)

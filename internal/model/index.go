@@ -90,6 +90,7 @@ func normalizeFact(f *Fact) {
 	if a := f.Attrs.Decision; a != nil {
 		a.Supersedes = SortedSet(a.Supersedes)
 		a.SupersededBy = SortedSet(a.SupersededBy)
+		a.Mentions = SortedSet(a.Mentions)
 	}
 	if a := f.Attrs.Incident; a != nil {
 		a.Refs = SortedSet(a.Refs)

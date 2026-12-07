@@ -1,0 +1,30 @@
+MADR 4 with the outcome only in subsections: the body is taken from the
+subsections, and paths named anywhere in the text (not in code blocks) are
+kept as mentions for the link stage.
+-- docs/adr/0024_http_client.md --
+# HTTP Client Configuration
+
+* **Status**: proposed
+* **Date**: 2026-05-25
+
+## Context and Problem Statement
+
+Clients are built in many places, see `bindings/go/oci`.
+
+## Decision Outcome
+
+### Package layout
+
+Construction code lives in `bindings/go/http` (package `http`).
+
+### Timeouts
+
+Defaults come from bindings/go/http/spec/config/v1alpha1, per host.
+
+```go
+// not/a/mention
+```
+
+## Consequences
+
+Callers import one package.

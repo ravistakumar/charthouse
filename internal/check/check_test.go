@@ -140,6 +140,23 @@ func TestDeadPathRename(t *testing.T) {
 	expect(t, run(t, files, history(), config.Config{}, conv("services/payments/AGENTS.md", 1, text)))
 }
 
+func TestDeadPathRelativeToAnotherDirectory(t *testing.T) {
+	// The directory moved under bindings/go, and the line names it relative
+	// to that directory. It may well mean the current one: never flag it.
+	h := history()
+	h.Renames["kubernetes/controller/main.go"] = "bindings/go/kubernetes/controller/main.go"
+	h.RenamedIn["kubernetes/controller/main.go"] = "2d980e5aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	text := "Windows lint runs exclude `kubernetes/controller`."
+	files := with(baseFiles(), "AGENTS.md", lines(1, "- "+text), "bindings/go/kubernetes/controller/main.go", "")
+	expect(t, run(t, files, h, config.Config{}, conv("AGENTS.md", 1, text)))
+
+	// Look-alike that must still fire: only a partial segment matches.
+	text = "Read `docs/old.md` first."
+	files = with(baseFiles(), "CONTRIBUTING.md", lines(1, "- "+text), "site/olddocs/old.md", "")
+	expect(t, run(t, files, history(), config.Config{}, conv("CONTRIBUTING.md", 1, text)),
+		`dead_path CONTRIBUTING.md:1 "docs/old.md" is gone; removed in 9999999`)
+}
+
 func TestDeadPathIgnoredButPresent(t *testing.T) {
 	// The path was deleted from git but is gitignored: it may well be on
 	// disk, outside the snapshot. Never flag it.

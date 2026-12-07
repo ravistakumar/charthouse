@@ -115,6 +115,21 @@ func TestLinkPathMentions(t *testing.T) {
 	}
 }
 
+func TestLinkDecisionMentions(t *testing.T) {
+	// Paths the whole ADR names, beyond its stored excerpt, link it too.
+	s := snap("bindings/go/http/client.go", "bindings/go/oci/repo.go")
+	f := decision("HTTP client", "Clients are built in many places.")
+	f.Attrs.Decision.Mentions = []string{"bindings/go/http", "bindings/go/gone", "https://example.com/x/y"}
+	ix := apply([]model.Fact{f}, extract.Input{Snapshot: s})
+	got := ix.Facts[0]
+	if str(got.Links.Paths) != "[bindings/go/http]" {
+		t.Errorf("paths = %v", got.Links.Paths)
+	}
+	if str(got.Scope) == str(model.RepoWide()) {
+		t.Errorf("scope not narrowed: %+v", got.Scope)
+	}
+}
+
 func TestLinkFrontMatter(t *testing.T) {
 	s := snap("services/payments/src/refund.ts", "services/checkout/src/cart.ts")
 	cat := &extract.Catalog{Components: []model.Component{

@@ -199,7 +199,10 @@ func matchesAny(globs []string, p string) bool {
 //   - 6: titles are cut to 512 bytes.
 //   - 7: markdown nesting is capped (md.Parse), which every markdown
 //     extractor reads through.
-const StagesVersion = 7
+//   - 8: decisions link from paths named anywhere in the ADR
+//     (Attrs.Decision.Mentions), and dead_path stays quiet on a path that
+//     still exists under another directory.
+const StagesVersion = 8
 
 // state folds the stages version, the extractor set and their versions into
 // the content state, so a cached index built by other code is never taken

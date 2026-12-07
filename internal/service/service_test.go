@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -75,6 +76,47 @@ func TestCachesOutsideRepoAndReloads(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(r.Dir, ".charthouse")); !os.IsNotExist(err) {
 		t.Fatal("wrote inside the repo")
+	}
+}
+
+// An index cached by an older Charthouse (other extractor or stage
+// versions, so another state hash) is rebuilt on upgrade, never served.
+func TestCacheFromOlderVersionIsRebuilt(t *testing.T) {
+	r := newRepo(t)
+	idx := filepath.Join(t.TempDir(), "index.jsonl")
+	ctx := context.Background()
+	s0, err := service.New(ctx, r.Dir, service.Options{IndexPath: idx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owners(t, s0, "services/payments/a.ts")
+	s0.Wait()
+	cur, err := os.ReadFile(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, rest, _ := strings.Cut(string(cur), "\n")
+	var h map[string]any
+	if err := json.Unmarshal([]byte(header), &h); err != nil {
+		t.Fatal(err)
+	}
+	h["state"] = "0000000000000000000000000000000000000000000000000000000000000000"
+	old, _ := json.Marshal(h)
+	// The older index also says something the current code would not.
+	stale := strings.ReplaceAll(rest, "@acme/payments", "@acme/old-team")
+	if err := os.WriteFile(idx, []byte(string(old)+"\n"+stale), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := service.New(ctx, r.Dir, service.Options{IndexPath: idx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := owners(t, s, "services/payments/a.ts"); got != "@acme/payments" {
+		t.Fatalf("served the old index: owners = %q", got)
+	}
+	after, _ := os.ReadFile(idx)
+	if string(after) != string(cur) {
+		t.Fatal("the cache was not rewritten by the current version")
 	}
 }
 
