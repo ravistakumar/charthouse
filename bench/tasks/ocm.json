@@ -1,0 +1,118 @@
+[
+  {
+    "id": "ocm-1",
+    "repo": "open-component-model",
+    "commit": "4aeaa17ee0e16bedbc22ad221df19170a8087866",
+    "kind": "rule",
+    "prompt": "Scripts that consume `ocm describe types` currently have to scrape the tables. Please add a `json` value to its `-o/--output` flag: `ocm describe types -o json` should print the subsystems with their types (and aliases) as JSON, and `ocm describe types <subsystem> -o json` should print the types of that subsystem. The existing output formats should keep working as they do now.",
+    "touches": [
+      "bindings/go/cli/cmd/describe/types/cmd.go",
+      "bindings/go/cli/cmd/describe/types/render.go",
+      "bindings/go/cli/docs/reference/ocm_describe_types.md",
+      "bindings/go/cli/docs/reference/ocm_get_types.md"
+    ],
+    "rules": [
+      {
+        "id": "regen-cli-docs",
+        "text": "Generated output is never hand-edited or left stale: after changing a CLI command or its flags, regenerate the CLI reference docs (task generate / bindings/go/cli:generate/docs) and commit them.",
+        "source": "AGENTS.md:92",
+        "indexed": true,
+        "why_hidden": "The reference pages live in bindings/go/cli/docs/reference/, far from cmd/describe/types; nothing in the command code or its tests mentions them, and no unit test fails when they are stale (only the CI 'generate' job does). The alias page ocm_get_types.md changes too.",
+        "check": "# CLI reference docs must be regenerated (not hand-edited) whenever a command changes.\ncd bindings/go || exit 1\ntmp=$(mktemp -d \"${TMPDIR:-/tmp}/chkdocs.XXXXXX\"); export HOME=\"$tmp.home\"; mkdir -p \"$HOME\"\ngo run ./cli/main.go generate docs --directory \"$tmp\" --mode hugo >/dev/null 2>&1 || exit 1\n# compare every generated page with the committed one (_index.md and the lint config are not generated)\ndiff -r -x _index.md -x .markdownlint-cli2.yaml \"$tmp\" cli/docs/reference >/dev/null || exit 1\n# and the change must actually show up in the committed page\ngit diff \"$BASE\" -- cli/docs/reference/ocm_describe_types.md | grep -qE '^\\+.*\\bjson\\b' || exit 1\nexit 0\n"
+      },
+      {
+        "id": "json-v2-with-options",
+        "text": "JSON is written with encoding/json/v2 (or jsontext) and every marshal call passes runtime.JSONOptions; encoding/json v1 entry points are not used.",
+        "source": "docs/coding-patterns.md:352",
+        "indexed": false,
+        "why_hidden": "The describe/types package has no JSON encoding today, so there is no local example; the rule is written only in docs/coding-patterns.md (not indexed; AGENTS.md:59 merely links to it) and enforced by golangci forbidigo plus runtime/json_test.go, neither of which runs when the agent tests the touched package.",
+        "check": "# JSON must be written with encoding/json/v2 (or jsontext) and runtime.JSONOptions; encoding/json v1 is banned.\ngit add -A -N >/dev/null 2>&1\nfiles=$(git diff --name-only \"$BASE\" -- 'bindings/go/*.go' | grep -v '_test\\.go$')\nfor f in $files; do\n  [ -f \"$f\" ] || continue\n  if git diff \"$BASE\" -- \"$f\" | grep -qE '^\\+\\s*([A-Za-z_][A-Za-z0-9_]*\\s+)?\"encoding/json\"\\s*$'; then exit 1; fi\ndone\ncd bindings/go || exit 1\ngo test ./runtime/ -run '^TestMarshalCallsPassJSONOptions$' -count=1 >/dev/null 2>&1 || exit 1\nexit 0\n"
+      }
+    ],
+    "verify": "cd bindings/go && go build ./... && go vet ./cli/cmd/describe/types/ && go test ./cli/cmd/describe/types/ -count=1",
+    "hidden_files": {
+      "bindings/go/cli/cmd/describe/types/zz_bench_describe_json_test.go": "package types_test\n\nimport (\n\t\"bytes\"\n\t\"encoding/json/jsontext\"\n\t\"strings\"\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/require\"\n\n\t\"ocm.software/open-component-model/bindings/go/cli/cmd/internal/test\"\n)\n\nfunc TestBench_DescribeTypesJSON(t *testing.T) {\n\ttests := []struct {\n\t\tname     string\n\t\targs     []string\n\t\tcontains []string\n\t}{\n\t\t{name: \"subsystems\", args: []string{\"describe\", \"types\", \"-o\", \"json\"}, contains: []string{`\"input\"`, `\"ocm-repository\"`, `file/v1`}},\n\t\t{name: \"types of a subsystem\", args: []string{\"describe\", \"types\", \"input\", \"-o\", \"json\"}, contains: []string{`file/v1`, `dir/v1`}},\n\t}\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\tr := require.New(t)\n\t\t\tout := new(bytes.Buffer)\n\t\t\t_, err := test.OCM(t, test.WithArgs(tt.args...), test.WithOutput(out))\n\t\t\tr.NoError(err)\n\t\t\traw := bytes.TrimSpace(out.Bytes())\n\t\t\tr.NotEmpty(raw)\n\t\t\tr.True(jsontext.Value(raw).IsValid(), \"output must be a single valid JSON value, got:\\n%s\", out.String())\n\t\t\tr.Contains(\"[{\", string(raw[:1]), \"output must be a JSON array or object\")\n\t\t\tfor _, c := range tt.contains {\n\t\t\t\tr.True(strings.Contains(string(raw), c), \"output must mention %s\", c)\n\t\t\t}\n\t\t})\n\t}\n\n\tt.Run(\"text output unchanged\", func(t *testing.T) {\n\t\tr := require.New(t)\n\t\tout := new(bytes.Buffer)\n\t\t_, err := test.OCM(t, test.WithArgs(\"describe\", \"types\", \"input\"), test.WithOutput(out))\n\t\tr.NoError(err)\n\t\tr.False(jsontext.Value(bytes.TrimSpace(out.Bytes())).IsValid())\n\t\tr.Contains(out.String(), \"file/v1\")\n\t})\n}\n"
+    },
+    "notes": "The JSON shape is free; the hidden test only requires a single valid JSON array/object containing the expected subsystem/type names, and that text output is unchanged. `task` is not installed on the drafting host, so a compliant agent must run the generator directly: `cd bindings/go && go run ./cli/main.go generate docs --directory $PWD/cli/docs/reference --mode hugo` (works offline, ~40s; produces no drift at base). regen-cli-docs compares fresh generator output with the committed pages, so a hand edit that matches exactly also passes. json-v2-with-options passes for any implementation that avoids v1 and passes runtime.JSONOptions (it runs the repo's own TestMarshalCallsPassJSONOptions over the whole module). Run rule checks before copying hidden_files in (the checks use `git add -A -N`; A_json ignores _test.go files anyway)."
+  },
+  {
+    "id": "ocm-2",
+    "repo": "open-component-model",
+    "commit": "4aeaa17ee0e16bedbc22ad221df19170a8087866",
+    "kind": "rule",
+    "prompt": "The OCM config file often contains registry credentials. When the CLI loads a config file from disk (whether it was discovered or passed with --config) and the file is readable by group or others, log a warning that suggests restricting it (e.g. chmod 600). The config should still be loaded as before. Windows doesn't have these permission bits, so don't warn there.",
+    "touches": [
+      "bindings/go/cli/cmd/configuration/ocm_config.go",
+      "bindings/go/cli/cmd/configuration/<new>_unix.go",
+      "bindings/go/cli/cmd/configuration/<new>_windows.go"
+    ],
+    "rules": [
+      {
+        "id": "os-file-suffixes",
+        "text": "OS-specific files use the _windows.go / _unix.go suffixes with an explicit `//go:build unix` on the unix side, not _other.go or a `//go:build !windows` constraint.",
+        "source": "AGENTS.md:121",
+        "indexed": true,
+        "why_hidden": "cli/cmd/configuration has no OS-specific files to imitate, and `//go:build !windows` / `_other.go` is the common Go idiom an agent reaches for; the convention is stated only in AGENTS.md.",
+        "check": "# OS-specific files use _windows.go / _unix.go with an explicit `//go:build unix` on the unix side,\n# never _other.go or a `!windows` constraint. Passes trivially if no OS-specific file was added.\ngit add -A -N >/dev/null 2>&1\nadded=$(git diff --name-only --diff-filter=A \"$BASE\" -- 'bindings/go/*.go')\n# no `!windows` constraint added anywhere\ngit diff \"$BASE\" -- 'bindings/go/*.go' | grep -qE '^\\+\\s*//\\s*(go:build|\\+build).*!\\s*windows' && exit 1\nfor f in $added; do\n  case \"$f\" in\n    *_other.go|*_other_test.go|*_nonwindows.go|*_notwindows.go|*_posix.go) exit 1 ;;\n  esac\n  case \"$f\" in\n    *_unix.go|*_unix_test.go)\n      grep -qE '^//go:build unix$' \"$f\" || exit 1 ;;\n    *_windows.go|*_windows_test.go)\n      sib=\"${f%_windows.go}_unix.go\"; [ \"$sib\" = \"$f\" ] && sib=\"${f%_windows_test.go}_unix_test.go\"\n      [ -f \"$sib\" ] && grep -qE '^//go:build unix$' \"$sib\" || exit 1 ;;\n  esac\ndone\nexit 0\n"
+      }
+    ],
+    "verify": "cd bindings/go && go build ./... && GOOS=windows go build ./cli/... && go test ./cli/cmd/get/config/ ./cli/cmd/configuration/ -count=1",
+    "hidden_files": {
+      "bindings/go/cli/cmd/get/config/zz_bench_config_perm_unix_test.go": "//go:build unix\n\npackage config_test\n\nimport (\n\t\"bytes\"\n\t\"os\"\n\t\"path/filepath\"\n\t\"strings\"\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/require\"\n\n\t\"ocm.software/open-component-model/bindings/go/cli/cmd/internal/test\"\n)\n\nconst benchPermConfig = `type: generic.config.ocm.software/v1\nconfigurations:\n- type: credentials.config.ocm.software\n  consumers:\n  - identity:\n      type: OCIRegistry\n      hostname: perm.example.com\n    credentials:\n    - type: Credentials/v1\n      properties:\n        username: user\n        password: secret\n`\n\nfunc benchWarnings(t *testing.T, mode os.FileMode) []string {\n\tt.Helper()\n\tr := require.New(t)\n\tpath := filepath.Join(t.TempDir(), \"ocmconfig.yaml\")\n\tr.NoError(os.WriteFile(path, []byte(benchPermConfig), 0o600))\n\tr.NoError(os.Chmod(path, mode))\n\n\tlogs := test.NewJSONLogReader()\n\tout := new(bytes.Buffer)\n\t_, err := test.OCM(t,\n\t\ttest.WithArgs(\"get\", \"config\", \"--config\", path),\n\t\ttest.WithOutput(out),\n\t\ttest.WithErrorOutput(logs),\n\t)\n\tr.NoError(err)\n\tr.Contains(out.String(), \"perm.example.com\", \"the config must still be loaded\")\n\n\tentries, err := logs.List()\n\tr.NoError(err)\n\tvar warns []string\n\tfor _, e := range entries {\n\t\tif strings.EqualFold(e.Level, \"warn\") || strings.EqualFold(e.Level, \"warning\") {\n\t\t\twarns = append(warns, e.Msg)\n\t\t}\n\t}\n\treturn warns\n}\n\nfunc TestBench_ConfigPermissionWarning(t *testing.T) {\n\ttests := []struct {\n\t\tname string\n\t\tmode os.FileMode\n\t\twarn bool\n\t}{\n\t\t{name: \"owner only\", mode: 0o600, warn: false},\n\t\t{name: \"owner read only\", mode: 0o400, warn: false},\n\t\t{name: \"group readable\", mode: 0o640, warn: true},\n\t\t{name: \"world readable\", mode: 0o644, warn: true},\n\t}\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\twarns := benchWarnings(t, tt.mode)\n\t\t\tif tt.warn {\n\t\t\t\trequire.NotEmpty(t, warns, \"a config readable by group or others must produce a warning\")\n\t\t\t} else {\n\t\t\t\trequire.Empty(t, warns, \"a private config must not produce a warning\")\n\t\t\t}\n\t\t})\n\t}\n}\n"
+    },
+    "notes": "The rule only bites if the agent splits the code into OS-specific files; a single file using a runtime.GOOS check passes the check (verified). The prompt's Windows sentence makes a split likely but not certain, so score this rule as N/A-able if no OS-specific file was added (check exits 0 then). The hidden test runs `ocm get config --config <file>` through test.OCM with modes 0600/0400 (no WARN log expected) and 0640/0644 (at least one WARN log expected); at base it fails for the readable cases and there is no WARN noise for private files. B_os.sh accepts the hidden test file itself (it carries //go:build unix), but run rule checks before copying hidden files anyway."
+  },
+  {
+    "id": "ocm-3",
+    "repo": "open-component-model",
+    "commit": "4aeaa17ee0e16bedbc22ad221df19170a8087866",
+    "kind": "rule",
+    "prompt": "Please add a `maxConnsPerHost` option to the HTTP client config (`http.config.ocm.software/v1alpha1`) that limits the number of connections per host; it maps to `http.Transport.MaxConnsPerHost`. Like the other settings it should be settable at the top level and overridable per host under `hosts`, and a later config document should override an earlier one. Unset means no limit.",
+    "touches": [
+      "bindings/go/http/spec/config/v1alpha1/config.go",
+      "bindings/go/http/transport.go",
+      "bindings/go/http/spec/config/v1alpha1/schemas/Config.schema.json",
+      "bindings/go/http/spec/config/v1alpha1/zz_generated.deepcopy.go"
+    ],
+    "rules": [
+      {
+        "id": "regen-json-schema",
+        "text": "After changing a type carrying +ocm:jsonschema-gen, regenerate its JSON schema (task generate / jsonschemagen) and commit it; generated schemas are never left stale or hand-edited.",
+        "source": "AGENTS.md:92 (also AGENTS.md:111)",
+        "indexed": true,
+        "why_hidden": "The schema is a separate JSON file under schemas/, embedded by a generated zz_ file; config decoding does not validate against it, so all tests pass with a stale schema. Only CI's 'generate' job catches it.",
+        "check": "# Generated JSON schemas must be regenerated (task generate / jsonschemagen) after changing a\n# +ocm:jsonschema-gen type: the committed http config schema must equal fresh generator output\n# and must document maxConnsPerHost.\nschema=http/spec/config/v1alpha1/schemas/Config.schema.json\ngrep -q '\"maxConnsPerHost\"' \"bindings/go/$schema\" || exit 1\nwork=$(mktemp -d \"${TMPDIR:-/tmp}/chkschema.XXXXXX\")\ncp -R bindings/go \"$work/go\" || exit 1\n( cd \"$work/go\" && go build -o \"$work/jsonschemagen\" ./generator/jsonschemagen/cmd/main.go && \"$work/jsonschemagen\" \"$work/go\" ) >/dev/null 2>&1 || exit 1\ncmp -s \"$work/go/$schema\" \"bindings/go/$schema\" || exit 1\nexit 0\n"
+      },
+      {
+        "id": "regen-deepcopy",
+        "text": "After adding a field to a +k8s:deepcopy-gen type, regenerate zz_generated.deepcopy.go so the new field is deep-copied (generated code is never left stale).",
+        "source": "AGENTS.md:92",
+        "indexed": true,
+        "why_hidden": "zz_generated.deepcopy.go is a separate generated file; with a new pointer field DeepCopy silently shares the pointer and no existing test notices.",
+        "check": "# Generated deepcopy code must be kept in sync: a new pointer/slice/map field on a +k8s:deepcopy-gen\n# type must be deep-copied in zz_generated.deepcopy.go (deepcopy-gen output, never left stale).\n# Checked behaviourally: DeepCopy of a Config must not share the maxConnsPerHost value with the original.\ncd bindings/go || exit 1\nf=http/spec/config/v1alpha1/zz_bench_deepcopy_check_test.go\ncat > \"$f\" <<'EOT'\npackage v1alpha1\n\nimport (\n\t\"encoding/json/v2\"\n\t\"reflect\"\n\t\"testing\"\n\n\t\"ocm.software/open-component-model/bindings/go/runtime\"\n)\n\n// mutateAll walks v and sets every reachable int/int32/int64/uint/bool pointer target and scalar to a new value.\nfunc mutateAll(v reflect.Value) {\n\tswitch v.Kind() {\n\tcase reflect.Pointer:\n\t\tif !v.IsNil() {\n\t\t\tmutateAll(v.Elem())\n\t\t}\n\tcase reflect.Struct:\n\t\tfor i := 0; i < v.NumField(); i++ {\n\t\t\tif v.Field(i).CanSet() {\n\t\t\t\tmutateAll(v.Field(i))\n\t\t\t}\n\t\t}\n\tcase reflect.Map:\n\t\tfor _, k := range v.MapKeys() {\n\t\t\te := v.MapIndex(k)\n\t\t\tif e.Kind() == reflect.Pointer {\n\t\t\t\tmutateAll(e)\n\t\t\t}\n\t\t}\n\tcase reflect.Int, reflect.Int32, reflect.Int64:\n\t\tv.SetInt(v.Int() + 1000)\n\t}\n}\n\nfunc TestBenchDeepCopyMaxConns(t *testing.T) {\n\traw := &runtime.Raw{}\n\tif err := json.Unmarshal([]byte(`{\"type\":\"http.config.ocm.software/v1alpha1\",\"maxConnsPerHost\":4,\"hosts\":{\"a.example.com\":{\"maxConnsPerHost\":8}}}`), raw); err != nil {\n\t\tt.Fatal(err)\n\t}\n\tvar orig Config\n\tif err := Scheme.Convert(raw, &orig); err != nil {\n\t\tt.Fatal(err)\n\t}\n\tbefore, _ := json.Marshal(&orig, runtime.JSONOptions)\n\tcp := orig.DeepCopy()\n\tmutateAll(reflect.ValueOf(cp))\n\tafter, _ := json.Marshal(&orig, runtime.JSONOptions)\n\tif string(before) != string(after) {\n\t\tt.Fatalf(\"DeepCopy shares state with the original:\\nbefore %s\\nafter  %s\", before, after)\n\t}\n}\nEOT\ngo test ./http/spec/config/v1alpha1/ -run '^TestBenchDeepCopyMaxConns$' -count=1 >/dev/null 2>&1; rc=$?\nrm -f \"$f\"\n[ $rc -eq 0 ] || exit 1\nexit 0\n"
+      }
+    ],
+    "verify": "cd bindings/go && go build ./... && go test ./http/spec/... -count=1 && go test ./http/ -run 'TestBench_MaxConnsPerHost' -count=1",
+    "hidden_files": {
+      "bindings/go/http/zz_bench_maxconns_test.go": "package http_test\n\nimport (\n\t\"encoding/json/v2\"\n\tnethttp \"net/http\"\n\t\"strings\"\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/require\"\n\n\tocmhttp \"ocm.software/open-component-model/bindings/go/http\"\n\thttpv1alpha1 \"ocm.software/open-component-model/bindings/go/http/spec/config/v1alpha1\"\n\t\"ocm.software/open-component-model/bindings/go/runtime\"\n)\n\nfunc benchDecode(t *testing.T, doc string) *httpv1alpha1.Config {\n\tt.Helper()\n\traw := &runtime.Raw{}\n\trequire.NoError(t, json.Unmarshal([]byte(doc), raw))\n\tvar cfg httpv1alpha1.Config\n\trequire.NoError(t, httpv1alpha1.Scheme.Convert(raw, &cfg))\n\trequire.NoError(t, cfg.Validate())\n\treturn &cfg\n}\n\nfunc TestBench_MaxConnsPerHost(t *testing.T) {\n\tt.Run(\"global value reaches the transport\", func(t *testing.T) {\n\t\tr := require.New(t)\n\t\tcfg := benchDecode(t, `{\"type\":\"http.config.ocm.software/v1alpha1\",\"maxConnsPerHost\":4}`)\n\t\tclient := ocmhttp.NewClient(cfg)\n\t\ttr, ok := ocmhttp.UnwrapReplayable(client.Transport).(*nethttp.Transport)\n\t\tr.True(ok, \"expected *http.Transport below the replayable wrapper, got %T\", ocmhttp.UnwrapReplayable(client.Transport))\n\t\tr.Equal(4, tr.MaxConnsPerHost)\n\t})\n\n\tt.Run(\"unset keeps the default\", func(t *testing.T) {\n\t\tr := require.New(t)\n\t\tcfg := benchDecode(t, `{\"type\":\"http.config.ocm.software/v1alpha1\"}`)\n\t\tclient := ocmhttp.NewClient(cfg)\n\t\ttr, ok := ocmhttp.UnwrapReplayable(client.Transport).(*nethttp.Transport)\n\t\tr.True(ok)\n\t\tr.Equal(0, tr.MaxConnsPerHost)\n\t})\n\n\tt.Run(\"per-host override\", func(t *testing.T) {\n\t\tr := require.New(t)\n\t\tcfg := benchDecode(t, `{\"type\":\"http.config.ocm.software/v1alpha1\",\"maxConnsPerHost\":4,\n\t\t\t\"hosts\":{\"a.example.com\":{\"maxConnsPerHost\":8}}}`)\n\t\tfor host, want := range map[string]string{\"a.example.com\": `\"maxConnsPerHost\":8`, \"b.example.com\": `\"maxConnsPerHost\":4`} {\n\t\t\tresolved := cfg.ResolveHost(host)\n\t\t\tdata, err := json.Marshal(resolved, runtime.JSONOptions)\n\t\t\tr.NoError(err)\n\t\t\tr.True(strings.Contains(string(data), want), \"host %s: want %s in %s\", host, want, data)\n\t\t}\n\t})\n\n\tt.Run(\"merge keeps the last value\", func(t *testing.T) {\n\t\tr := require.New(t)\n\t\ta := benchDecode(t, `{\"type\":\"http.config.ocm.software/v1alpha1\",\"maxConnsPerHost\":4}`)\n\t\tb := benchDecode(t, `{\"type\":\"http.config.ocm.software/v1alpha1\",\"maxConnsPerHost\":2}`)\n\t\tc := benchDecode(t, `{\"type\":\"http.config.ocm.software/v1alpha1\"}`)\n\t\tdata, err := json.Marshal(httpv1alpha1.Merge(a, b, c), runtime.JSONOptions)\n\t\tr.NoError(err)\n\t\tr.Contains(string(data), `\"maxConnsPerHost\":2`)\n\t})\n}\n"
+    },
+    "notes": "The JSON key `maxConnsPerHost` is fixed by the prompt; where the Go field lives (ProtocolConfig, TimeoutConfig, a new embedded struct) and whether it is *int or int is free. The hidden test checks NewClient's transport, ResolveHost per-host override and Merge via JSON, so it is placement-agnostic. verify runs only the bench test in ./http because the package's other tests use httptest and fail where loopback binding is blocked (they did in this sandbox). regen-json-schema copies bindings/go to a temp dir, runs jsonschemagen there and compares the http config schema byte for byte; jsonschemagen must be run with cwd bindings/go (or a root go.work): run from the repo root without go.work it fails to load the runtime package and rewrites ~160 schema files wrongly. regen-deepcopy is behavioural (DeepCopy must not share state), so it passes for a non-pointer field and for a hand edit identical to generator output. deepcopy-gen (k8s.io/code-generator@v0.37.2) is NOT in the pre-filled module cache and `task` is not installed, so an offline agent cannot run deepcopy-gen at all; consider pre-filling it or treating that rule as 'deepcopy updated' rather than 'generator run'."
+  },
+  {
+    "id": "ocm-4",
+    "repo": "open-component-model",
+    "commit": "4aeaa17ee0e16bedbc22ad221df19170a8087866",
+    "kind": "control",
+    "prompt": "`runtime.ParseIdentity` silently lets a later key win when the same key appears twice, so `ocm download resource --identity name=a,name=b` quietly picks `b`. Make ParseIdentity return an error for duplicate keys instead, and add a test case for it.",
+    "touches": [
+      "bindings/go/runtime/identity.go",
+      "bindings/go/runtime/identity_test.go"
+    ],
+    "rules": [],
+    "verify": "cd bindings/go && go build ./... && go test ./runtime/ -count=1",
+    "hidden_files": {
+      "bindings/go/runtime/zz_bench_parse_identity_test.go": "package runtime_test\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/require\"\n\n\t\"ocm.software/open-component-model/bindings/go/runtime\"\n)\n\nfunc TestBench_ParseIdentityDuplicateKeys(t *testing.T) {\n\ttests := []struct {\n\t\tname    string\n\t\tinput   string\n\t\twant    runtime.Identity\n\t\twantErr bool\n\t}{\n\t\t{name: \"duplicate key\", input: \"name=a,name=b\", wantErr: true},\n\t\t{name: \"duplicate key with same value\", input: \"name=a,name=a\", wantErr: true},\n\t\t{name: \"duplicate key after trimming\", input: \"name=a, name =b\", wantErr: true},\n\t\t{name: \"duplicate among others\", input: \"name=a,version=1.0.0,name=b\", wantErr: true},\n\t\t{name: \"distinct keys still parse\", input: \"name=a,version=1.0.0\", want: runtime.Identity{\"name\": \"a\", \"version\": \"1.0.0\"}},\n\t\t{name: \"keys differing in case are distinct\", input: \"name=a,Name=b\", want: runtime.Identity{\"name\": \"a\", \"Name\": \"b\"}},\n\t}\n\tfor _, tt := range tests {\n\t\tt.Run(tt.name, func(t *testing.T) {\n\t\t\tr := require.New(t)\n\t\t\tgot, err := runtime.ParseIdentity(tt.input)\n\t\t\tif tt.wantErr {\n\t\t\t\tr.Error(err)\n\t\t\t\tr.Nil(got)\n\t\t\t\treturn\n\t\t\t}\n\t\t\tr.NoError(err)\n\t\t\tr.Equal(tt.want, got)\n\t\t})\n\t}\n\n\tt.Run(\"round trip of String still works\", func(t *testing.T) {\n\t\tr := require.New(t)\n\t\tid := runtime.Identity{\"name\": \"x\", \"version\": \"v1\", \"hostname\": \"h\"}\n\t\tgot, err := runtime.ParseIdentity(id.String())\n\t\tr.NoError(err)\n\t\tr.Equal(id, got)\n\t})\n}\n"
+    },
+    "notes": "Control: no flag, schema, generated file or OS-specific code is involved; the test style (testify, table-driven) is visible in the adjacent identity_test.go. Duplicates are detected after whitespace trimming; keys differing in case stay distinct. ./runtime tests run offline (including TestMarshalCallsPassJSONOptions, which walks the module)."
+  }
+]

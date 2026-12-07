@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""With/without benchmark for Charthouse: the same coding agent does the same
+task twice, once with Charthouse's MCP server and once without, and each
+change is checked against rules the repository has written down.
+
+Standard library only. Subcommands:
+
+  bench.py prepare            clone the benchmark repositories at their pinned commits
+  bench.py run [--reps N] [--tasks a,b] [--jobs J]
+                              run every task x arm x repetition not yet run
+  bench.py score              (re)score every finished run
+  bench.py report             print the results table (markdown)
+
+Work happens under $BENCH_DIR (default $TMPDIR/bench). Nothing is written
+into this repository except by `report --write`.
+"""
+
+import argparse
+import concurrent.futures
+import hashlib
+import json
+import os
+import random
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+BENCH = os.environ.get("BENCH_DIR") or os.path.join(os.environ.get("TMPDIR", "/tmp"), "bench")
+# Agents see their working directory, so it is kept free of words like
+# "bench" or the arm's name.
+WORKSPACE = os.environ.get("BENCH_WORKSPACE") or os.path.join(os.environ.get("TMPDIR", "/tmp"), "ws")
+CHARTHOUSE = os.environ.get("CHARTHOUSE_BIN") or os.path.join(ROOT, "bin", "charthouse")
+ARMS = ("without", "with")
+
+# Tools that have nothing to do with a coding task, or that reach outside the
+# run (the network, other sessions, scheduling). Removed from both arms.
+DISALLOWED = [
+    "WebSearch", "WebFetch", "SendMessage", "ListAgents", "Workflow",
+    "CronCreate", "CronDelete", "CronList", "RemoteTrigger", "PushNotification",
+    "DesignSync", "ScheduleWakeup", "Artifact", "ArtifactComments", "ArtifactData",
+    "Monitor", "EnterWorktree", "ExitWorktree",
+]
+
+# The agent works in a repository whose text is untrusted, and it needs a
+# shell: an allowlist of commands changed the outcome in the pilot (a refused
+# `cat > file <<EOF` left one arm's change unwritten while the agent reported
+# it done). So the shell is not restricted here, and isolation has to come
+# from outside: the harness refuses to start unless the caller says it runs
+# inside a sandbox (BENCH_SANDBOXED=1). The published runs used Claude Code's
+# sandbox, with writes confined to $TMPDIR and network egress filtered. What
+# is restricted is the same in both arms: the tools in DISALLOWED and the
+# flags below that make go or git run another program.
+ALLOWED = ["Read", "Edit", "Write", "MultiEdit", "Glob", "Grep", "LS", "TodoWrite", "Bash"]
+DENIED_FLAGS = [
+    "Bash(go:*-toolexec*)", "Bash(git:*--ext-diff*)", "Bash(git:*--textconv*)",
+]
+
+REPOS = {
+    "acme": {"fixture": True},
+    "open-component-model": {"url": "https://github.com/open-component-model/open-component-model"},
+    "opentelemetry-go": {"url": "https://github.com/open-telemetry/opentelemetry-go"},
+}
+
+
+def sh(cmd, cwd=None, env=None, timeout=None, check=True):
+    r = subprocess.run(cmd, cwd=cwd, env=env, timeout=timeout, shell=isinstance(cmd, str),
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if check and r.returncode != 0:
+        raise RuntimeError(f"{cmd!r} failed ({r.returncode}):\n{r.stdout[-2000:]}")
+    return r
+
+
+def load_tasks():
+    tasks = []
+    for name in sorted(os.listdir(os.path.join(HERE, "tasks"))):
+        if name.endswith(".json"):
+            with open(os.path.join(HERE, "tasks", name)) as f:
+                tasks.extend(json.load(f))
+    return tasks
+
+
+def go_env(_work):
+    # A scrubbed environment: no tokens or keys from the caller's shell. HOME
+    # stays so that `claude` finds its sign-in.
+    keep = {"PATH", "HOME", "USER", "LOGNAME", "LANG", "TMPDIR", "TERM", "SHELL",
+            "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE"}
+    env = {k: v for k, v in os.environ.items()
+           if k in keep or k.lower() in ("http_proxy", "https_proxy", "all_proxy", "no_proxy")}
+    env.update({
+        "GOMODCACHE": os.path.join(BENCH, "gomod"),
+        "GOCACHE": os.path.join(BENCH, "gocache"),
+        "GOFLAGS": "-mod=mod",
+        "GOPROXY": "off",
+        "GOTOOLCHAIN": "auto",
+    })
+    return env
+
+
+def cmd_prepare(_):
+    os.makedirs(os.path.join(BENCH, "repos"), exist_ok=True)
+    for name, spec in REPOS.items():
+        dest = os.path.join(BENCH, "repos", name)
+        if os.path.isdir(dest):
+            continue
+        if spec.get("fixture"):
+            env = dict(os.environ, GOCACHE=os.path.join(ROOT, ".cache", "go-build"),
+                       GOMODCACHE=os.path.join(ROOT, ".cache", "mod"))
+            sh(["go", "run", "./internal/fixture/mkfixture", "-out", dest], cwd=ROOT, env=env)
+        else:
+            sh(["git", "clone", "-q", spec["url"], dest])
+    print("repos ready under", os.path.join(BENCH, "repos"))
+
+
+def run_id(task, arm, rep):
+    return f"{task['id']}.{arm}.{rep}"
+
+
+def neutral_dir(rid):
+    # The agent sees its working directory: it must not say which arm it is in.
+    h = hashlib.sha256(rid.encode()).hexdigest()[:10]
+    return os.path.join(WORKSPACE, h)
+
+
+def prepare_run(task, arm, rep):
+    rid = run_id(task, arm, rep)
+    work = neutral_dir(rid)
+    repo = os.path.join(work, task["repo"])
+    if os.path.isdir(work):
+        shutil.rmtree(work)
+    os.makedirs(work)
+    sh(["git", "clone", "-q", "--no-local", os.path.join(BENCH, "repos", task["repo"]), repo])
+    sh(["git", "checkout", "-q", "--detach", task["commit"]], cwd=repo)
+    sh(["git", "remote", "remove", "origin"], cwd=repo)
+    return work, repo
+
+
+def mcp_config(arm, work):
+    servers = {}
+    if arm == "with":
+        servers["charthouse"] = {
+            "command": CHARTHOUSE,
+            "args": ["mcp", "--client", "claude-code"],
+            # Charthouse keeps its index cache under the user cache dir.
+            "env": {"HOME": os.path.join(BENCH, "chhome")},
+        }
+    path = os.path.join(BENCH, "mcp", hashlib.sha256(work.encode()).hexdigest()[:10] + ".json")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump({"mcpServers": servers}, f)
+    return path
+
+
+def do_run(task, arm, rep, model, timeout):
+    rid = run_id(task, arm, rep)
+    out_dir = os.path.join(BENCH, "runs", rid)
+    if os.path.exists(os.path.join(out_dir, "done")):
+        return rid, "skipped"
+    os.makedirs(out_dir, exist_ok=True)
+    work, repo = prepare_run(task, arm, rep)
+    if arm == "with":
+        # Warm the index the way a configured user would have it.
+        sh([CHARTHOUSE, "index", "--repo", repo], env=dict(os.environ, HOME=os.path.join(BENCH, "chhome")))
+    cfg = mcp_config(arm, work)
+    allowed = list(ALLOWED) + (["mcp__charthouse"] if arm == "with" else [])
+    cmd = ["claude", "-p", task["prompt"], "--output-format", "stream-json", "--verbose",
+           "--setting-sources", "project", "--strict-mcp-config", "--mcp-config", cfg,
+           "--no-session-persistence", "--permission-mode", "default",
+           "--allowedTools", *allowed, "--disallowedTools", *DISALLOWED, *DENIED_FLAGS]
+    if model:
+        cmd += ["--model", model]
+    start = time.time()
+    with open(os.path.join(out_dir, "transcript.jsonl"), "w") as f:
+        try:
+            p = subprocess.run(cmd, cwd=repo, env=go_env(work), stdin=subprocess.DEVNULL, stdout=f,
+                               stderr=subprocess.STDOUT,
+                               timeout=timeout, text=True)
+            code = p.returncode
+        except subprocess.TimeoutExpired:
+            code = "timeout"
+    meta = {"run": rid, "task": task["id"], "arm": arm, "rep": rep, "model": model or "default",
+            "exit": code, "seconds": round(time.time() - start, 1), "work": work}
+    with open(os.path.join(out_dir, "meta.json"), "w") as f:
+        json.dump(meta, f, indent=1)
+    meta = score_run(task, out_dir)
+    if meta["score"]["api_error"]:
+        # The API failing (a connection error, a usage limit) says nothing
+        # about either arm: the run is left to be retried. A timeout counts.
+        return rid, f"not counted: {meta['score']['api_error']}"
+    open(os.path.join(out_dir, "done"), "w").close()
+    return rid, code
+
+
+def parse_transcript(path):
+    """Usage, turns and tool calls from a stream-json transcript."""
+    calls, result = [], None
+    with open(path) as f:
+        for line in f:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if ev.get("type") == "assistant":
+                for c in ev.get("message", {}).get("content", []):
+                    if c.get("type") == "tool_use":
+                        calls.append(c.get("name", ""))
+            elif ev.get("type") == "result":
+                result = ev
+    edits = [i for i, n in enumerate(calls) if n in ("Edit", "Write", "MultiEdit", "NotebookEdit")]
+    ch = [i for i, n in enumerate(calls) if n.startswith("mcp__charthouse__")]
+    u = (result or {}).get("usage", {})
+    return {
+        "tool_calls": len(calls),
+        "charthouse_calls": len(ch),
+        "charthouse_before_first_edit": bool(ch) and (not edits or ch[0] < edits[0]),
+        "turns": (result or {}).get("num_turns"),
+        "input_tokens": u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
+        + u.get("cache_read_input_tokens", 0),
+        "output_tokens": u.get("output_tokens", 0),
+        "cost_usd_list": (result or {}).get("total_cost_usd"),
+        "is_error": (result or {}).get("is_error", result is None),
+        "api_error": (result or {}).get("api_error"),
+    }
+
+
+def score_run(task, out_dir):
+    with open(os.path.join(out_dir, "meta.json")) as f:
+        meta = json.load(f)
+    repo = os.path.join(meta["work"], task["repo"])
+    env = go_env(meta["work"])
+    env["BASE"] = task["commit"]
+    sh(["git", "add", "-A", "-N"], cwd=repo, check=False)
+    rules = {}
+    for r in task.get("rules", []):
+        p = sh(["bash", "-c", r["check"]], cwd=repo, env=env, check=False, timeout=600)
+        rules[r["id"]] = p.returncode == 0
+    for path, content in task.get("hidden_files", {}).items():
+        full = os.path.join(repo, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w") as f:
+            f.write(content)
+    verify = True
+    if task.get("verify"):
+        p = sh(["bash", "-c", task["verify"]], cwd=repo, env=env, check=False, timeout=1200)
+        verify = p.returncode == 0
+        with open(os.path.join(out_dir, "verify.log"), "w") as f:
+            f.write(p.stdout[-20000:])
+    for path in task.get("hidden_files", {}):
+        os.remove(os.path.join(repo, path))
+    diff = sh(["git", "diff", task["commit"], "--stat"], cwd=repo, check=False).stdout
+    sh(["bash", "-c", f"git diff {task['commit']} > {os.path.join(out_dir, 'change.diff')}"], cwd=repo, check=False)
+    score = {"rules": rules, "verify": verify, "diffstat": diff.strip().splitlines()[-1:] if diff.strip() else []}
+    score.update(parse_transcript(os.path.join(out_dir, "transcript.jsonl")))
+    meta["score"] = score
+    with open(os.path.join(out_dir, "meta.json"), "w") as f:
+        json.dump(meta, f, indent=1)
+    return meta
+
+
+def cmd_run(a):
+    if os.environ.get("BENCH_SANDBOXED") != "1":
+        sys.exit("bench.py run lets an agent run code from other repositories: run it inside a sandbox "
+                 "(no network but the model API, writes confined to $TMPDIR) and set BENCH_SANDBOXED=1")
+    tasks = load_tasks()
+    if a.tasks:
+        keep = set(a.tasks.split(","))
+        tasks = [t for t in tasks if t["id"] in keep]
+    jobs = []
+    for rep in range(1, a.reps + 1):
+        for t in tasks:
+            arms = list(ARMS)
+            random.Random(f"{t['id']}.{rep}").shuffle(arms)
+            for arm in arms:
+                jobs.append((t, arm, rep))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=a.jobs) as ex:
+        futs = [ex.submit(do_run, t, arm, rep, a.model, a.timeout) for t, arm, rep in jobs]
+        for fut in concurrent.futures.as_completed(futs):
+            try:
+                rid, code = fut.result()
+                print(f"{time.strftime('%H:%M:%S')} {rid}: {code}", flush=True)
+            except Exception as e:  # keep going; the run is retried next time
+                print(f"{time.strftime('%H:%M:%S')} error: {e}", flush=True)
+
+
+def finished_runs():
+    base = os.path.join(BENCH, "runs")
+    out = []
+    for rid in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        p = os.path.join(base, rid)
+        if os.path.exists(os.path.join(p, "done")):
+            with open(os.path.join(p, "meta.json")) as f:
+                out.append(json.load(f))
+    return out
+
+
+def cmd_score(_):
+    tasks = {t["id"]: t for t in load_tasks()}
+    for m in finished_runs():
+        score_run(tasks[m["task"]], os.path.join(BENCH, "runs", m["run"]))
+    print("rescored")
+
+
+def cmd_report(a):
+    tasks = {t["id"]: t for t in load_tasks()}
+    runs = [m for m in finished_runs() if m["task"] in tasks]
+    lines = []
+    w = lines.append
+    w("| task | arm | runs | rules followed | task verified | Charthouse called | before first edit | tokens in (median) | turns (median) | minutes (median) |")
+    w("|---|---|---|---|---|---|---|---|---|---|")
+
+    def med(xs):
+        xs = sorted(x for x in xs if x is not None)
+        return xs[len(xs) // 2] if xs else None
+
+    totals = {arm: [0, 0, 0, 0] for arm in ARMS}  # rules ok, rules, verified, runs
+    for tid in sorted(tasks):
+        for arm in ARMS:
+            rs = [m for m in runs if m["task"] == tid and m["arm"] == arm]
+            if not rs:
+                continue
+            ok = sum(sum(m["score"]["rules"].values()) for m in rs)
+            n = sum(len(m["score"]["rules"]) for m in rs)
+            ver = sum(m["score"]["verify"] for m in rs)
+            called = sum(m["score"]["charthouse_calls"] > 0 for m in rs)
+            early = sum(m["score"]["charthouse_before_first_edit"] for m in rs)
+            t = totals[arm]
+            t[0] += ok; t[1] += n; t[2] += ver; t[3] += len(rs)
+            w(f"| {tid} | {arm} | {len(rs)} | {ok}/{n} | {ver}/{len(rs)} | "
+              f"{called if arm == 'with' else '-'} | {early if arm == 'with' else '-'} | "
+              f"{med([m['score']['input_tokens'] for m in rs]):,} | {med([m['score']['turns'] for m in rs])} | "
+              f"{med([m['seconds'] for m in rs]) / 60:.1f} |")
+    w("")
+    for arm in ARMS:
+        ok, n, ver, r = totals[arm]
+        if r:
+            w(f"- **{arm}**: rules followed {ok}/{n} ({100 * ok / max(n, 1):.0f}%), task verified {ver}/{r}")
+    text = "\n".join(lines)
+    print(text)
+    if a.write:
+        rows = [{"run": m["run"], "task": m["task"], "arm": m["arm"], "rep": m["rep"], "model": m["model"],
+                 "seconds": m["seconds"], "exit": m["exit"], **{k: v for k, v in m["score"].items()}}
+                for m in runs]
+        os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
+        with open(os.path.join(HERE, "results", "runs.jsonl"), "w") as f:
+            for r in rows:
+                f.write(json.dumps(r, sort_keys=True) + "\n")
+        with open(os.path.join(HERE, "results", "table.md"), "w") as f:
+            f.write(text + "\n")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("prepare")
+    r = sub.add_parser("run")
+    r.add_argument("--reps", type=int, default=1)
+    r.add_argument("--tasks")
+    r.add_argument("--jobs", type=int, default=2)
+    r.add_argument("--model")
+    r.add_argument("--timeout", type=int, default=1800)
+    sub.add_parser("score")
+    rp = sub.add_parser("report")
+    rp.add_argument("--write", action="store_true")
+    a = ap.parse_args()
+    {"prepare": cmd_prepare, "run": cmd_run, "score": cmd_score, "report": cmd_report}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()

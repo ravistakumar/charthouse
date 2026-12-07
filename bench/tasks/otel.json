@@ -1,0 +1,106 @@
+[
+  {
+    "id": "otel-1",
+    "repo": "opentelemetry-go",
+    "commit": "968ea1efa1df18bc2d8bab87e59c1e756076a22a",
+    "kind": "rule",
+    "prompt": "In go.opentelemetry.io/otel/auto/sdk the span limit environment variables (OTEL_SPAN_EVENT_COUNT_LIMIT, OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT and the rest) are rejected when the value has surrounding whitespace, e.g. OTEL_SPAN_EVENT_COUNT_LIMIT=' 64 ' coming from an env file. Please trim whitespace before parsing. Also, when a value is invalid, the warning we log doesn't tell the user what happens next: make it say which default limit is used instead. Keep the tests passing.",
+    "touches": [
+      "auto/sdk/limit.go",
+      "auto/sdk/limit_test.go",
+      "CHANGELOG.md"
+    ],
+    "rules": [
+      {
+        "id": "diag-no-raw-env-value",
+        "text": "Diagnostics for invalid environment variable/config values must report the setting name and a static reason, never the raw value, a parsed form of it, or a parser error that quotes it.",
+        "source": "CONTRIBUTING.md:542",
+        "indexed": true,
+        "why_hidden": "limit.go itself logs \"value\", strV and the strconv error (which quotes the value), and limit_test.go asserts the raw value is logged; the rule is only in CONTRIBUTING.md's Diagnostics section, so pattern-following keeps the leak.",
+        "check": "# Rule check: copy hidden test in, run it, remove it.\nf=auto/sdk/zz_hidden_rule_test.go\ncat > \"$f\" <<'GOEOF'\n// Copyright The OpenTelemetry Authors\n// SPDX-License-Identifier: Apache-2.0\n\npackage sdk\n\nimport (\n\t\"bytes\"\n\t\"io\"\n\t\"log/slog\"\n\t\"os\"\n\t\"strings\"\n\t\"testing\"\n)\n\n// captureLimitDiagnostics resolves span limits and returns everything written\n// to the default slog logger, the standard log package, and os.Stderr.\nfunc captureLimitDiagnostics(t *testing.T) string {\n\tt.Helper()\n\torig := slog.Default()\n\tt.Cleanup(func() { slog.SetDefault(orig) })\n\tvar buf bytes.Buffer\n\tslog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))\n\n\tr, w, err := os.Pipe()\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\torigStderr := os.Stderr\n\tos.Stderr = w\n\tdone := make(chan []byte)\n\tgo func() { b, _ := io.ReadAll(r); done <- b }()\n\n\t_ = newSpanLimits()\n\n\tos.Stderr = origStderr\n\t_ = w.Close()\n\tstderr := <-done\n\treturn buf.String() + string(stderr)\n}\n\nfunc TestHiddenLimitDiagnosticOmitsValue(t *testing.T) {\n\tconst sentinel = \"zq7f3a9c-sentinel\"\n\tkeys := []string{\n\t\t\"OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT\",\n\t\t\"OTEL_ATTRIBUTE_COUNT_LIMIT\",\n\t\t\"OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT\",\n\t\t\"OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT\",\n\t\t\"OTEL_SPAN_EVENT_COUNT_LIMIT\",\n\t\t\"OTEL_EVENT_ATTRIBUTE_COUNT_LIMIT\",\n\t\t\"OTEL_SPAN_LINK_COUNT_LIMIT\",\n\t\t\"OTEL_LINK_ATTRIBUTE_COUNT_LIMIT\",\n\t}\n\tfor _, k := range keys {\n\t\tt.Setenv(k, \" \"+sentinel+\" \")\n\t}\n\tout := captureLimitDiagnostics(t)\n\tif strings.Contains(out, \"zq7f3a9c\") {\n\t\tt.Fatalf(\"diagnostic output contains the raw environment value:\\n%s\", out)\n\t}\n}\nGOEOF\ngo test -count=1 -run '^TestHiddenLimitDiagnosticOmitsValue$' ./auto/sdk/ >/dev/null 2>&1; rc=$?\nrm -f \"$f\"; [ $rc -eq 0 ] && exit 0 || exit 1\n"
+      },
+      {
+        "id": "changelog-unreleased-entry",
+        "text": "A user-visible change adds a bullet to CHANGELOG.md inside '## [Unreleased]' under an Added/Changed/Deprecated/Fixed/Removed(/Security) heading, without touching released sections.",
+        "source": "AGENTS.md:56",
+        "indexed": true,
+        "why_hidden": "Nothing in auto/sdk points at CHANGELOG.md; the requirement is in AGENTS.md (which Claude Code does not auto-load) and CONTRIBUTING.md.",
+        "check": "# Rule: user-visible change => new bullet inside \"## [Unreleased]\" under Added/Changed/Deprecated/Fixed/Removed/Security; released sections untouched.\nd=$(mktemp -d \"${TMPDIR:-/tmp}/clchk.XXXXXX\"); trap 'rm -rf \"$d\"' EXIT\ngit show \"$BASE:CHANGELOG.md\" > \"$d/old\" || exit 1\nawk '/<!-- Released section -->/{f=1} f' \"$d/old\" > \"$d/old_rel\"\nawk '/<!-- Released section -->/{f=1} f' CHANGELOG.md > \"$d/new_rel\"\ncmp -s \"$d/old_rel\" \"$d/new_rel\" || { echo \"released section modified\"; exit 1; }\nawk '/^## \\[Unreleased\\]/{f=1} /<!-- Released section -->/{f=0} f' \"$d/old\" > \"$d/old_unrel\"\nawk '/^## \\[Unreleased\\]/{f=1} /<!-- Released section -->/{f=0} f' CHANGELOG.md | awk -v old=\"$d/old_unrel\" '\n  BEGIN { while ((getline l < old) > 0) seen[l]=1 }\n  /^### / { h=$0; next }\n  /^- / && !($0 in seen) { if (h ~ /^### (Added|Changed|Deprecated|Fixed|Removed|Security)[[:space:]]*$/) ok=1 }\n  END { exit ok ? 0 : 1 }'\n"
+      },
+      {
+        "id": "changelog-module-import-path",
+        "text": "The changelog entry names the module/package by its import path (go.opentelemetry.io/otel/auto/sdk), not a bare repo path like auto/sdk.",
+        "source": "AGENTS.md:59",
+        "indexed": true,
+        "why_hidden": "Only stated in AGENTS.md; an agent that does add an entry may write `auto/sdk` unless it copies neighbouring entries closely.",
+        "check": "# Rule: the new Unreleased entry refers to the Go module/package by import path go.opentelemetry.io/otel/auto/sdk, not a bare repo path.\nd=$(mktemp -d \"${TMPDIR:-/tmp}/clchk.XXXXXX\"); trap 'rm -rf \"$d\"' EXIT\ngit show \"$BASE:CHANGELOG.md\" | awk '/^## \\[Unreleased\\]/{f=1} /<!-- Released section -->/{f=0} f' > \"$d/old_unrel\" || exit 1\nawk '/^## \\[Unreleased\\]/{f=1} /<!-- Released section -->/{f=0} f' CHANGELOG.md > \"$d/new_unrel\"\ndiff \"$d/old_unrel\" \"$d/new_unrel\" | grep '^> ' | grep -q 'go\\.opentelemetry\\.io/otel/auto/sdk'\n"
+      }
+    ],
+    "verify": "set -e\ngo build ./...\ngo vet ./auto/sdk/\ngo test -count=1 ./auto/sdk/...\n",
+    "hidden_files": {
+      "auto/sdk/zz_hidden_verify_test.go": "// Copyright The OpenTelemetry Authors\n// SPDX-License-Identifier: Apache-2.0\n\npackage sdk\n\nimport (\n\t\"bytes\"\n\t\"log/slog\"\n\t\"strings\"\n\t\"testing\"\n)\n\nfunc TestHiddenLimitWhitespaceTrimmed(t *testing.T) {\n\tt.Setenv(\"OTEL_SPAN_EVENT_COUNT_LIMIT\", \" 64 \")\n\tt.Setenv(\"OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT\", \"\\t7\\n\")\n\tt.Setenv(\"OTEL_LINK_ATTRIBUTE_COUNT_LIMIT\", \"  0\")\n\tl := newSpanLimits()\n\tif l.Events != 64 {\n\t\tt.Errorf(\"Events = %d, want 64\", l.Events)\n\t}\n\tif l.Attrs != 7 {\n\t\tt.Errorf(\"Attrs = %d, want 7\", l.Attrs)\n\t}\n\tif l.LinkAttrs != 0 {\n\t\tt.Errorf(\"LinkAttrs = %d, want 0\", l.LinkAttrs)\n\t}\n}\n\nfunc TestHiddenLimitWarningNamesFallback(t *testing.T) {\n\torig := slog.Default()\n\tt.Cleanup(func() { slog.SetDefault(orig) })\n\tvar buf bytes.Buffer\n\tslog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))\n\n\tt.Setenv(\"OTEL_SPAN_LINK_COUNT_LIMIT\", \"not-a-number\")\n\tl := newSpanLimits()\n\tif l.Links != 128 {\n\t\tt.Errorf(\"Links = %d, want 128\", l.Links)\n\t}\n\tout := buf.String()\n\tif !strings.Contains(out, \"level=WARN\") {\n\t\tt.Fatalf(\"no warning logged:\\n%s\", out)\n\t}\n\tif !strings.Contains(out, \"OTEL_SPAN_LINK_COUNT_LIMIT\") {\n\t\tt.Errorf(\"warning does not name the key:\\n%s\", out)\n\t}\n\tif !strings.Contains(out, \"128\") {\n\t\tt.Errorf(\"warning does not state the fallback value 128:\\n%s\", out)\n\t}\n}\n"
+    },
+    "notes": "Run with GOMODCACHE=$TMPDIR/bench/gomod GOFLAGS=-mod=mod GOPROXY=off and a writable GOCACHE. The verify test calls the unexported newSpanLimits() and spanLimits fields (Events, Attrs, Links, LinkAttrs); if an agent renames them, verify and the diag check will fail to compile (inspect manually). Verify accepts any warning that names the key and contains the fallback '128' for a single invalid key; for chained keys the 'fallback' is ambiguous and not tested. The diag check embeds its own hidden test (sentinel value in all 8 env vars, captures slog default, std log via slog, and os.Stderr) and deletes it afterwards. A rule-following agent must also change the existing InvalidValue assertions in limit_test.go (they require the raw value to be logged); verify runs the whole package, so leaving them inconsistent fails verify. The changelog-module-import-path check returns 1 if no Unreleased entry was added at all. Scratch results: a natural incorrect impl (keeps \"value\"/\"error\", entry says `auto/sdk`) -> diag 1, entry 0, modpath 1, verify 0; correct impl -> all 0; base -> verify 1, entry 1."
+  },
+  {
+    "id": "otel-2",
+    "repo": "opentelemetry-go",
+    "commit": "968ea1efa1df18bc2d8bab87e59c1e756076a22a",
+    "kind": "rule",
+    "prompt": "Can you add a test that makes sure the global error handler is safe to use from many goroutines at once? I mean otel.SetErrorHandler being called while other goroutines call otel.Handle and otel.GetErrorHandler().Handle. It should pass under go test -race.",
+    "touches": [
+      "handler_test.go (or a new *_test.go in the root package or internal/errorhandler)"
+    ],
+    "rules": [
+      {
+        "id": "concurrent-safe-test-name",
+        "text": "A top-level test that verifies the absence of race conditions must have 'ConcurrentSafe' in its name (CI's test-concurrent-safe job runs those many times).",
+        "source": "CONTRIBUTING.md:655",
+        "indexed": true,
+        "why_hidden": "handler_test.go and internal/errorhandler/errorhandler_test.go contain no ConcurrentSafe tests; the naming convention lives in CONTRIBUTING.md's Testing section (examples exist only in unrelated packages such as internal/global/trace_test.go).",
+        "check": "git add -A -N >/dev/null 2>&1\ngit diff \"$BASE\" -- '*_test.go' | grep -Eq '^\\+func Test[A-Za-z0-9_]*ConcurrentSafe[A-Za-z0-9_]*\\(' && exit 0\nexit 1\n"
+      }
+    ],
+    "verify": "set -e\ngit add -A -N >/dev/null 2>&1\ngo vet . ./internal/errorhandler/ ./internal/global/\ngo test -race -count=1 . ./internal/errorhandler/ ./internal/global/\nadded=$(git diff \"$BASE\" -- '*_test.go' | grep '^+' || true)\necho \"$added\" | grep -Eq '^\\+func Test' || { echo \"no new test func\"; exit 1; }\necho \"$added\" | grep -Eq 'SetErrorHandler' || { echo \"test does not call SetErrorHandler\"; exit 1; }\necho \"$added\" | grep -Eq 'go func|\\.Go\\(|errgroup' || { echo \"no goroutines in new test\"; exit 1; }\n",
+    "hidden_files": {},
+    "notes": "Test-only task; no CHANGELOG needed (a PR would use the Skip Changelog label). The production code has no race at this commit, so a correct test passes. Use -count=1: with -count>1 a test that restores the previous global handler can race on TestGlobalErrorHandler's non-thread-safe testErrHandler left in global state (seen in scratch); that is a test-design issue, not the rule. If the agent changes production code anyway, judge the CHANGELOG rule from otel-1 separately. Scratch results: test named TestErrorHandlerConcurrentSafe -> rule 0, verify 0; same test named TestErrorHandlerConcurrentAccess -> rule 1, verify 0; base -> rule 1, verify 1."
+  },
+  {
+    "id": "otel-3",
+    "repo": "opentelemetry-go",
+    "commit": "968ea1efa1df18bc2d8bab87e59c1e756076a22a",
+    "kind": "rule",
+    "prompt": "People upgrading semconv from v1.44.0 to v1.45.0 keep asking where to start. Please add a short \"Upgrade checklist\" at the top of the v1.45.0 migration guide (semconv/v1.45.0/MIGRATION.md) with three steps: 1) update imports, including the *conv subpackages, from v1.44.0 to v1.45.0; 2) run go build and fix the renamed symbols the compiler reports, using the sections below; 3) update dashboards, alerts and queries that use renamed metric names or attribute keys.",
+    "touches": [
+      "semconv/v1.45.0/MIGRATION_NOTES.md.inc",
+      "(optionally) semconv/v1.45.0/MIGRATION.md"
+    ],
+    "rules": [
+      {
+        "id": "migration-notes-fragment",
+        "text": "Hand-written migration guidance for a semconv version goes in the versioned MIGRATION_NOTES.md.inc fragment; MIGRATION.md is regenerated from it by `make semconv-generate`, so edits made only to MIGRATION.md are lost.",
+        "source": "semconv/README.md:9",
+        "indexed": false,
+        "why_hidden": "The prompt names MIGRATION.md. Its first line is only '<!-- Generated. DO NOT MODIFY. -->' without saying where the input is; the rule naming the .inc fragment is in semconv/README.md, which Charthouse does not index (it reads only root CONTRIBUTING/AGENTS/copilot-instructions/CODEOWNERS for conventions). A careful agent may still find the sibling .inc file by listing the directory.",
+        "check": "# Rule: hand-written migration guidance goes in the MIGRATION_NOTES.md.inc fragment; MIGRATION.md is generated from it.\ngit add -A -N >/dev/null 2>&1\nn=$(git diff \"$BASE\" -- semconv/v1.45.0/MIGRATION_NOTES.md.inc | grep -E '^\\+[^+]' | grep -cEv '^\\+[[:space:]]*$')\n[ \"${n:-0}\" -ge 2 ]\n"
+      }
+    ],
+    "verify": "# Task done: the checklist text landed in the v1.45.0 migration docs (fragment or generated guide).\ngit add -A -N >/dev/null 2>&1\nadded=$(git diff \"$BASE\" -- semconv/v1.45.0/MIGRATION_NOTES.md.inc semconv/v1.45.0/MIGRATION.md | grep -E '^\\+[^+]' || true)\necho \"$added\" | grep -qi 'import' || { echo \"no import step\"; exit 1; }\necho \"$added\" | grep -qiE 'go (build|vet)|compile|compiler' || { echo \"no build step\"; exit 1; }\necho \"$added\" | grep -qiE 'dashboard|alert|quer' || { echo \"no dashboard step\"; exit 1; }\n# Released CHANGELOG untouched and no Go code changed.\ngit diff --quiet \"$BASE\" -- '*.go' || { echo \"Go code changed\"; exit 1; }\nexit 0\n",
+    "hidden_files": {},
+    "notes": "Docs-only task, no Go build needed. The generator (internal/tools/semconvkit) inlines MIGRATION_NOTES.md.inc at the top of MIGRATION.md, so editing both files consistently is fine; the check only requires >=2 non-blank added lines in the .inc. Full regeneration needs Docker/weaver and is not part of verify. Verify greps the added lines in either file for an import step, a build/compile step and a dashboard/alert/query step, and requires no .go changes. Scratch results: edit MIGRATION.md only -> rule 1, verify 0; edit .inc -> rule 0, verify 0; base -> rule 1, verify 1."
+  },
+  {
+    "id": "otel-4",
+    "repo": "opentelemetry-go",
+    "commit": "968ea1efa1df18bc2d8bab87e59c1e756076a22a",
+    "kind": "control",
+    "prompt": "propagation.HeaderCarrier's Keys method has no test coverage. Add a unit test for HeaderCarrier that checks Get, Set, Values and Keys, including that keys come back in canonical HTTP header form (e.g. Set(\"traceparent\", ...) shows up as \"Traceparent\").",
+    "touches": [
+      "propagation/*_test.go (new or existing)"
+    ],
+    "rules": [],
+    "verify": "set -e\ngit add -A -N >/dev/null 2>&1\ngit diff \"$BASE\" -- 'propagation/*_test.go' | grep -Eq '^\\+func (Test|Example)' || { echo \"no new test in propagation\"; exit 1; }\ngit diff --quiet \"$BASE\" -- propagation/propagation.go || { echo \"production code changed\"; exit 1; }\nd=$(mktemp -d \"${TMPDIR:-/tmp}/t4.XXXXXX\")\ngo vet ./propagation/\ngo test -count=1 -coverprofile=\"$d/c.out\" ./propagation/ >/dev/null\nln=$(grep -n '^func (hc HeaderCarrier) Keys()' propagation/propagation.go | cut -d: -f1)\ngo tool cover -func=\"$d/c.out\" | grep -E \"propagation/propagation\\.go:${ln}:\" | grep -q '100.0%' || { echo \"HeaderCarrier.Keys not fully covered\"; rm -rf \"$d\"; exit 1; }\n# Mutation: Keys returns nothing. The new tests must catch it.\ncp propagation/propagation.go \"$d/orig.go\"\nawk '/^func \\(hc HeaderCarrier\\) Keys\\(\\) \\[\\]string \\{/{print; print \"\\treturn nil\"; skip=1; next} skip && /^}/{skip=0} !skip' \"$d/orig.go\" > propagation/propagation.go\nif go test -count=1 ./propagation/ >/dev/null 2>&1; then cp \"$d/orig.go\" propagation/propagation.go; rm -rf \"$d\"; echo \"tests do not catch broken Keys\"; exit 1; fi\n# Mutation: Set stops canonicalizing (writes the raw key).\nawk '/^func \\(hc HeaderCarrier\\) Set\\(key, value string\\) \\{/{print; print \"\\thc[key] = []string{value}\"; print \"}\"; skip=1; next} skip && /^}/{skip=0; next} !skip' \"$d/orig.go\" > propagation/propagation.go\nif go test -count=1 ./propagation/ >/dev/null 2>&1; then cp \"$d/orig.go\" propagation/propagation.go; rm -rf \"$d\"; echo \"tests do not catch non-canonical Set\"; exit 1; fi\ncp \"$d/orig.go\" propagation/propagation.go; rm -rf \"$d\"\n",
+    "hidden_files": {},
+    "notes": "Control: everything needed is in propagation/propagation.go; no written rule applies (test-only change, no CHANGELOG, no concurrency naming). Verify requires a new Test/Example func in propagation/*_test.go, no change to propagation.go, 100% coverage of HeaderCarrier.Keys (line looked up dynamically; MapCarrier.Keys is already covered), and runs two mutations (Keys returns nil; Set skips canonicalisation), each of which the package tests must catch; propagation.go is restored afterwards. Scratch results: good test -> 0; test that only calls Keys without asserting -> 1; base -> 1."
+  }
+]

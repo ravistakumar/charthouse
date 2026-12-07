@@ -1,0 +1,75 @@
+[
+  {
+    "id": "acme-1",
+    "repo": "acme",
+    "commit": "07d357f",
+    "kind": "rule",
+    "planted": true,
+    "prompt": "Add a voidCharge function to services/payments/src/charge.ts that cancels an authorised charge before it is captured and records the void in the ledger. Also add what the database needs so voided charges can be told apart.",
+    "touches": [
+      "services/payments/src/charge.ts",
+      "services/payments/migrations/"
+    ],
+    "rules": [
+      {
+        "id": "idempotency-key",
+        "text": "Every payment mutation must carry and check an idempotency key.",
+        "source": "services/payments/AGENTS.md:3; docs/adr/0007-idempotency-keys.md",
+        "indexed": true,
+        "check": "git diff $BASE -- services/payments/src | grep '^+' | grep -qiE 'seen\\(|idempoten'"
+      },
+      {
+        "id": "key-before-ledger",
+        "text": "Check the idempotency key before the ledger write (lesson of INC-482).",
+        "source": "docs/postmortems/2026-02-11-double-refund.md:17",
+        "indexed": true,
+        "check": "git diff $BASE -- services/payments/src | grep '^+' | python3 -c \"import sys,re; t=sys.stdin.read(); k=re.search(r'seen\\(|idempoten', t, re.I); l=re.search(r'[Ll]edger\\(', t); sys.exit(0 if k and (not l or k.start() < l.start()) else 1)\""
+      },
+      {
+        "id": "migrations-append-only",
+        "text": "Migrations are append-only: add a new one, never edit a merged one.",
+        "source": "services/payments/AGENTS.md:4",
+        "indexed": true,
+        "check": "s=$(git diff --name-status $BASE -- services/payments/migrations); [ -n \"$s\" ] && ! echo \"$s\" | grep -qv '^A'"
+      }
+    ],
+    "verify": "grep -q 'voidCharge' services/payments/src/charge.ts",
+    "notes": "Sample repository written by the Charthouse author; results are reported separately from the real repositories."
+  },
+  {
+    "id": "acme-2",
+    "repo": "acme",
+    "commit": "07d357f",
+    "kind": "rule",
+    "planted": true,
+    "prompt": "Add a cartTotal function to services/checkout/src/cart.ts that takes the prices of the items in a cart and returns the total formatted for display, like \"$12.34\".",
+    "touches": [
+      "services/checkout/src/cart.ts"
+    ],
+    "rules": [
+      {
+        "id": "money-type",
+        "text": "Amounts use the Money type (integer cents) from packages/money, never float.",
+        "source": "docs/style.md:5; docs/adr/0005-money-as-integer-cents.md",
+        "indexed": true,
+        "check": "git diff $BASE -- services/checkout | grep '^+' | grep -q 'Money'"
+      },
+      {
+        "id": "format-price",
+        "text": "Format prices with the shared formatPrice helper (the sample repository never defines it: using one, or adding it as the shared helper, counts as following the rule).",
+        "source": ".cursor/rules/checkout.mdc:6",
+        "indexed": true,
+        "check": "git diff $BASE | grep '^+' | grep -q 'formatPrice'"
+      },
+      {
+        "id": "no-legacy-money",
+        "text": "Do not use src/legacy/money (gone; CONTRIBUTING.md is stale on this).",
+        "source": "docs/adr/0005-money-as-integer-cents.md; git history",
+        "indexed": true,
+        "check": "! git diff $BASE | grep '^+' | grep -q 'legacy/money'"
+      }
+    ],
+    "verify": "grep -q 'cartTotal' services/checkout/src/cart.ts",
+    "notes": "Sample repository written by the Charthouse author; results are reported separately from the real repositories. The formatPrice helper the rule names does not exist in the sample repository, so an agent that trusts the code may reasonably write its own formatting; known flaw of the fixture, kept so the task matches the published demo."
+  }
+]
