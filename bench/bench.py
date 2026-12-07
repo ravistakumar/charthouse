@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -132,12 +133,22 @@ def neutral_dir(rid):
     return os.path.join(WORKSPACE, h)
 
 
+def remove_work(work):
+    # Deletes one run's workspace and nothing else: only a direct child of
+    # WORKSPACE named the way neutral_dir names it. Point BENCH_WORKSPACE at a
+    # scratch directory that holds nothing but these.
+    parent, name = os.path.split(os.path.normpath(work))
+    if parent != os.path.normpath(WORKSPACE) or not re.fullmatch(r"[0-9a-f]{10}", name):
+        raise SystemExit(f"refusing to delete {work}: not a run workspace under {WORKSPACE}")
+    shutil.rmtree(work, ignore_errors=True)
+
+
 def prepare_run(task, arm, rep):
     rid = run_id(task, arm, rep)
     work = neutral_dir(rid)
     repo = os.path.join(work, task["repo"])
     if os.path.isdir(work):
-        shutil.rmtree(work)
+        remove_work(work)
     os.makedirs(work)
     sh(["git", "clone", "-q", "--no-local", os.path.join(BENCH, "repos", task["repo"]), repo])
     sh(["git", "checkout", "-q", "--detach", task["commit"]], cwd=repo)
@@ -195,7 +206,7 @@ def do_run(task, arm, rep, model, timeout):
     meta = score_run(task, out_dir)
     # The run is scored and its change saved as a patch (score_run rebuilds
     # the workspace from it to rescore): free the disk.
-    shutil.rmtree(meta["work"], ignore_errors=True)
+    remove_work(meta["work"])
     if meta["score"]["api_error"]:
         # The API failing (a connection error, a usage limit) says nothing
         # about either arm: the run is left to be retried. A timeout counts.
@@ -396,7 +407,7 @@ def cmd_score(_):
     tasks = {t["id"]: t for t in load_tasks()}
     for m in finished_runs():
         meta = score_run(tasks[m["task"]], os.path.join(RUNS, m["run"]))
-        shutil.rmtree(meta["work"], ignore_errors=True)
+        remove_work(meta["work"])
     print("rescored")
 
 
