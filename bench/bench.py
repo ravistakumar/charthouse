@@ -34,6 +34,12 @@ BENCH = os.environ.get("BENCH_DIR") or os.path.join(os.environ.get("TMPDIR", "/t
 WORKSPACE = os.environ.get("BENCH_WORKSPACE") or os.path.join(os.environ.get("TMPDIR", "/tmp"), "ws")
 CHARTHOUSE = os.environ.get("CHARTHOUSE_BIN") or os.path.join(ROOT, "bin", "charthouse")
 ARMS = ("without", "with")
+# Each round of runs keeps its own runs and results, so a later round never
+# overwrites an earlier one: round 1 is runs/ and results/, round N is
+# runs-rN/ and results/roundN/.
+ROUND = int(os.environ.get("BENCH_ROUND") or 1)
+RUNS = os.path.join(BENCH, "runs" if ROUND == 1 else f"runs-r{ROUND}")
+RESULTS = os.path.join(HERE, "results") if ROUND == 1 else os.path.join(HERE, "results", f"round{ROUND}")
 
 # Tools that have nothing to do with a coding task, or that reach outside the
 # run (the network, other sessions, scheduling). Removed from both arms.
@@ -62,6 +68,8 @@ REPOS = {
     "acme": {"fixture": True},
     "open-component-model": {"url": "https://github.com/open-component-model/open-component-model"},
     "opentelemetry-go": {"url": "https://github.com/open-telemetry/opentelemetry-go"},
+    "cli": {"url": "https://github.com/cli/cli"},
+    "k6": {"url": "https://github.com/grafana/k6"},
 }
 
 
@@ -155,7 +163,7 @@ def mcp_config(arm, work):
 
 def do_run(task, arm, rep, model, timeout):
     rid = run_id(task, arm, rep)
-    out_dir = os.path.join(BENCH, "runs", rid)
+    out_dir = os.path.join(RUNS, rid)
     if os.path.exists(os.path.join(out_dir, "done")):
         return rid, "skipped"
     os.makedirs(out_dir, exist_ok=True)
@@ -185,6 +193,9 @@ def do_run(task, arm, rep, model, timeout):
     with open(os.path.join(out_dir, "meta.json"), "w") as f:
         json.dump(meta, f, indent=1)
     meta = score_run(task, out_dir)
+    # The run is scored and its change saved as a patch (score_run rebuilds
+    # the workspace from it to rescore): free the disk.
+    shutil.rmtree(meta["work"], ignore_errors=True)
     if meta["score"]["api_error"]:
         # The API failing (a connection error, a usage limit) says nothing
         # about either arm: the run is left to be retried. A timeout counts.
@@ -293,9 +304,20 @@ def restore_git_config(task, repo):
         f.write(_pristine[key])
 
 
+def restore_work(task, meta, out_dir):
+    """Rebuild a deleted workspace from the base commit and the saved patch."""
+    work, repo = prepare_run(task, meta["arm"], meta["rep"])
+    patch = os.path.join(out_dir, "change.patch")
+    if os.path.getsize(patch):
+        sh(["git", "-c", "core.hooksPath=/dev/null", "apply", "--binary", "--whitespace=nowarn", patch], cwd=repo)
+    return work
+
+
 def score_run(task, out_dir):
     with open(os.path.join(out_dir, "meta.json")) as f:
         meta = json.load(f)
+    if not os.path.isdir(meta["work"]) and os.path.exists(os.path.join(out_dir, "change.patch")):
+        meta["work"] = restore_work(task, meta, out_dir)
     repo = os.path.join(meta["work"], task["repo"])
     restore_git_config(task, repo)
     env = scoring_env(meta["work"])
@@ -318,6 +340,8 @@ def score_run(task, out_dir):
     diff = sh(git_diff + ["--stat"], cwd=repo, env=env, check=False).stdout
     with open(os.path.join(out_dir, "change.diff"), "w") as f:
         subprocess.run(git_diff, cwd=repo, env=env, stdout=f, stderr=subprocess.DEVNULL)
+    with open(os.path.join(out_dir, "change.patch"), "w") as f:
+        subprocess.run(git_diff + ["--binary"], cwd=repo, env=env, stdout=f, stderr=subprocess.DEVNULL)
     score = {"rules": rules, "verify": verify, "diffstat": diff.strip().splitlines()[-1:] if diff.strip() else []}
     score.update(parse_transcript(os.path.join(out_dir, "transcript.jsonl")))
     meta["score"] = score
@@ -357,7 +381,7 @@ def cmd_run(a):
 
 
 def finished_runs():
-    base = os.path.join(BENCH, "runs")
+    base = RUNS
     out = []
     for rid in sorted(os.listdir(base)) if os.path.isdir(base) else []:
         p = os.path.join(base, rid)
@@ -371,7 +395,8 @@ def cmd_score(_):
     require_sandbox()
     tasks = {t["id"]: t for t in load_tasks()}
     for m in finished_runs():
-        score_run(tasks[m["task"]], os.path.join(BENCH, "runs", m["run"]))
+        meta = score_run(tasks[m["task"]], os.path.join(RUNS, m["run"]))
+        shutil.rmtree(meta["work"], ignore_errors=True)
     print("rescored")
 
 
@@ -415,11 +440,11 @@ def cmd_report(a):
         rows = [{"run": m["run"], "task": m["task"], "arm": m["arm"], "rep": m["rep"], "model": m["model"],
                  "seconds": m["seconds"], "exit": m["exit"], **{k: v for k, v in m["score"].items()}}
                 for m in runs]
-        os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
-        with open(os.path.join(HERE, "results", "runs.jsonl"), "w") as f:
+        os.makedirs(RESULTS, exist_ok=True)
+        with open(os.path.join(RESULTS, "runs.jsonl"), "w") as f:
             for r in rows:
                 f.write(json.dumps(r, sort_keys=True) + "\n")
-        with open(os.path.join(HERE, "results", "table.md"), "w") as f:
+        with open(os.path.join(RESULTS, "table.md"), "w") as f:
             f.write(text + "\n")
 
 
