@@ -264,7 +264,9 @@ _pristine = {}
 
 def restore_git_config(task, repo):
     """Put back the .git/config the harness made, whatever the agent did to it
-    (diff drivers and the like cannot all be overridden from outside)."""
+    (diff drivers and the like cannot all be overridden from outside: an
+    empty diff.external makes git diff fail), and remove the files that would
+    point git elsewhere. Refuses a .git that is a symlink or a gitfile."""
     key = task["repo"]
     if key not in _pristine:
         tmp = os.path.join(BENCH, "pristine", key)
@@ -274,15 +276,21 @@ def restore_git_config(task, repo):
             sh(["git", "remote", "remove", "origin"], cwd=tmp)
         with open(os.path.join(tmp, ".git", "config")) as f:
             _pristine[key] = f.read()
-    cfg = os.path.join(repo, ".git", "config")
-    if os.path.lexists(cfg):
-        os.unlink(cfg)
-    with open(cfg, "w") as f:
-        f.write(_pristine[key])
-    for name in ("info/attributes",):
-        path = os.path.join(repo, ".git", name)
+    root = os.path.realpath(repo)
+    gitdir = os.path.join(root, ".git")
+    if os.path.islink(gitdir) or not os.path.isdir(gitdir):
+        raise RuntimeError(f"{repo}: .git is not a plain directory; not scoring it")
+    for sub in ("info", "objects/info"):
+        if os.path.islink(os.path.join(gitdir, sub)):
+            raise RuntimeError(f"{repo}: .git/{sub} is a symlink; not scoring it")
+    # Files that make git read config or objects from elsewhere.
+    for name in ("config", "commondir", "config.worktree", "info/attributes", "objects/info/alternates"):
+        path = os.path.join(gitdir, name)
         if os.path.lexists(path):
             os.unlink(path)
+    fd = os.open(os.path.join(gitdir, "config"), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, "w") as f:
+        f.write(_pristine[key])
 
 
 def score_run(task, out_dir):
