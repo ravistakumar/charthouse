@@ -45,7 +45,7 @@ func cmdServe(c *cli, args []string) error {
 	if err != nil {
 		return err
 	}
-	h := httpapi.New(s, httpapi.Options{Token: token, AllowedHosts: hosts, Client: c.client, Version: version.Version})
+	h := httpapi.New(s, httpapi.Options{Token: token, AllowedHosts: hosts, Client: c.client, Version: version.Get()})
 	logf := func(format string, a ...any) { fmt.Fprintf(c.stderr, "charthouse: "+format+"\n", a...) }
 	logf("repository %s", s.Root())
 	err = httpapi.Serve(c.ctx, *addr, h, logf)

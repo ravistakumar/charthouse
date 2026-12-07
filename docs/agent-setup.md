@@ -17,10 +17,13 @@ startup. Without it, nothing is left out. Known names: `claude-code`,
 `CHARTHOUSE_CLIENT`.
 
 Agents start `charthouse` themselves, with their own `PATH`, which may not
-include a directory you added in your shell. Install the binary somewhere
-permanent (for example `/usr/local/bin`), or give agents its full path: run
-`command -v charthouse` and use what it prints in place of `charthouse`
-below. Leave out `--repo` to serve the directory the agent starts in.
+include a directory you added in your shell. The examples below give the
+full path of a prebuilt binary installed as the
+[README](../README.md#install) shows, `/usr/local/bin/charthouse`. If yours
+is elsewhere (`go install` puts it in `$(go env GOPATH)/bin`), run
+`command -v charthouse` and use what it prints instead. Leave out `--repo`
+to serve the directory the agent starts in; clients that start servers from
+a fixed directory (Claude Desktop, for example) need `--repo`.
 
 ## Claude Code
 
@@ -36,7 +39,7 @@ In `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.charthouse]
-command = "charthouse"
+command = "/usr/local/bin/charthouse"
 args = ["mcp", "--repo", "/path/to/repo", "--client", "codex"]
 ```
 
@@ -49,7 +52,7 @@ These take the usual `mcpServers` JSON, in `.cursor/mcp.json`,
 {
   "mcpServers": {
     "charthouse": {
-      "command": "charthouse",
+      "command": "/usr/local/bin/charthouse",
       "args": ["mcp", "--repo", "/path/to/repo", "--client", "cursor"]
     }
   }
@@ -67,7 +70,7 @@ VS Code uses the key `servers`, in `.vscode/mcp.json`:
   "servers": {
     "charthouse": {
       "type": "stdio",
-      "command": "charthouse",
+      "command": "/usr/local/bin/charthouse",
       "args": ["mcp", "--repo", "${workspaceFolder}", "--client", "copilot"]
     }
   }
@@ -75,6 +78,30 @@ VS Code uses the key `servers`, in `.vscode/mcp.json`:
 ```
 
 `${workspaceFolder}` is filled in by VS Code with the open folder.
+
+## Claude Desktop
+
+Each release has an MCP Bundle, `charthouse-<version>.mcpb`, on the
+[releases page](https://github.com/ravistakumar/charthouse/releases). Open
+it with Claude Desktop and choose the repository to serve when asked. The
+bundle carries the Linux and macOS binaries; git 2.31 or later must be
+installed.
+
+Or, with the binary installed, add it to `claude_desktop_config.json`
+(Settings, Developer, Edit Config):
+
+```json
+{
+  "mcpServers": {
+    "charthouse": {
+      "command": "/usr/local/bin/charthouse",
+      "args": ["mcp", "--repo", "/path/to/repo"]
+    }
+  }
+}
+```
+
+Claude Desktop loads no rules files of its own, so leave out `--client`.
 
 ## Over HTTP
 

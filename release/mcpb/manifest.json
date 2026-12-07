@@ -1,0 +1,51 @@
+{
+  "manifest_version": "0.3",
+  "name": "charthouse",
+  "display_name": "Charthouse",
+  "version": "VERSION",
+  "description": "Cited briefings on a git repository's rules, decisions, owners, dependencies and incidents.",
+  "long_description": "Charthouse indexes what a git repository already says about itself (AGENTS.md and other rules files, ADRs, CODEOWNERS, manifests, postmortems and git history) and tells an agent what applies to the files it is about to change. Every line cites a file:line or commit, and rules that no longer match the repository are marked (!). It runs locally, reads the repository you choose, and never writes into it. It needs git 2.31 or later on the computer.",
+  "author": {
+    "name": "Charthouse contributors",
+    "url": "https://github.com/ravistakumar/charthouse"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ravistakumar/charthouse"
+  },
+  "homepage": "https://github.com/ravistakumar/charthouse",
+  "documentation": "https://github.com/ravistakumar/charthouse/blob/main/docs/agent-setup.md",
+  "support": "https://github.com/ravistakumar/charthouse/issues",
+  "license": "Apache-2.0",
+  "keywords": ["git", "conventions", "adr", "codeowners", "postmortems", "context"],
+  "server": {
+    "type": "binary",
+    "entry_point": "server/charthouse",
+    "mcp_config": {
+      "command": "${__dirname}/server/charthouse",
+      "args": ["mcp", "--repo", "${user_config.repo}"],
+      "env": {}
+    }
+  },
+  "tools": [
+    {
+      "name": "charthouse_context",
+      "description": "Cited briefing of the conventions, decisions, owners, dependents and past incidents that apply to the files you name."
+    },
+    {
+      "name": "charthouse_search",
+      "description": "Keyword search over conventions, decisions, ownership, dependencies and incidents."
+    }
+  ],
+  "user_config": {
+    "repo": {
+      "type": "directory",
+      "title": "Repository",
+      "description": "The git repository (a clone on this computer) that Charthouse serves.",
+      "required": true
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "linux"]
+  }
+}

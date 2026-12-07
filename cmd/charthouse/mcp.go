@@ -25,7 +25,7 @@ func cmdMCP(c *cli, args []string) error {
 		return err
 	}
 	fmt.Fprintf(c.stderr, "charthouse: serving MCP over stdio for %s\n", s.Root())
-	srv := mcpserver.New(s, mcpserver.Options{Client: c.client, Version: version.Version})
+	srv := mcpserver.New(s, mcpserver.Options{Client: c.client, Version: version.Get()})
 	// Answer everything already read when stdin ends, so a session piped in
 	// at once is answered; 30 s bounds a request that never completes.
 	err = srv.Run(c.ctx, mcpserver.Stdio(os.Stdin, nopCloser{os.Stdout}, 30*time.Second))

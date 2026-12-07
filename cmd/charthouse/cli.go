@@ -223,9 +223,9 @@ func cmdVersion(c *cli, args []string) error {
 		return err
 	}
 	if c.json {
-		return c.printJSON(map[string]string{"version": version.Version})
+		return c.printJSON(map[string]string{"version": version.Get()})
 	}
-	fmt.Fprintln(c.stdout, "charthouse", version.Version)
+	fmt.Fprintln(c.stdout, "charthouse", version.Get())
 	return nil
 }
 

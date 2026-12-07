@@ -13,3 +13,4 @@
 *.jsonl
 !internal/**/testdata/**/*.jsonl
 /LAUNCH.md
+/RELEASE_NOTES_*.md

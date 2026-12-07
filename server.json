@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.ravistakumar/charthouse",
+  "title": "Charthouse",
+  "description": "Cited briefings on a repo's rules, decisions, owners, dependencies and past incidents.",
+  "version": "0.1.0",
+  "websiteUrl": "https://github.com/ravistakumar/charthouse",
+  "repository": {
+    "url": "https://github.com/ravistakumar/charthouse",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/ravistakumar/charthouse/releases/download/v0.1.0/charthouse-0.1.0.mcpb",
+      "version": "0.1.0",
+      "fileSha256": "SET-BY-RELEASE-WORKFLOW",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

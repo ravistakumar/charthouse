@@ -25,28 +25,36 @@ inside a test, such as starting a server; they too are copied from real runs.
 
 ## Install
 
-You need **Go 1.26 or later** and **git 2.31 or later**. Charthouse is one
-static binary; there is no service, database or container.
+Charthouse is one static binary; there is no service, database or
+container. It needs **git 2.31 or later** at run time.
 
-From a clone (works today):
+- **Prebuilt binary** for Linux and macOS (amd64, arm64): download
+  `charthouse_<version>_<os>_<arch>.tar.gz` from the
+  [releases page](https://github.com/ravistakumar/charthouse/releases),
+  check it against `checksums.txt`, and copy the `charthouse` binary inside
+  onto your `PATH`. The [README](../README.md#install) has the commands.
+- **With Go 1.26 or later:**
 
-```bash
-git clone https://github.com/ravistakumar/charthouse
-cd charthouse
-make build                       # writes ./bin/charthouse
-sudo cp bin/charthouse /usr/local/bin/   # or any directory on your PATH
-```
+  ```bash
+  go install github.com/ravistakumar/charthouse/cmd/charthouse@latest
+  ```
+
+- **From a clone** (Go 1.26 or later):
+
+  ```bash
+  git clone https://github.com/ravistakumar/charthouse
+  cd charthouse
+  make build                               # writes ./bin/charthouse
+  sudo cp bin/charthouse /usr/local/bin/   # or any directory on your PATH
+  ```
+
+- **MCP Bundle** for clients that install bundles (Claude Desktop, for
+  example): `charthouse-<version>.mcpb` on the releases page. It carries the
+  four binaries and asks for the repository to serve.
 
 Agents start `charthouse` by name with their own `PATH`, so a directory
-added with `export PATH=…` in one shell is not enough for them.
-
-With `go install` (once the repository is public):
-
-```bash
-go install github.com/ravistakumar/charthouse/cmd/charthouse@latest
-```
-
-There are no prebuilt release binaries or packages yet.
+added with `export PATH=…` in one shell is not enough for them; install it
+somewhere permanent, or give agents its full path.
 
 ## Follow along with the sample repository
 
@@ -356,8 +364,8 @@ clone turns the history-based parts off, see
 - run: charthouse doctor --strict
 ```
 
-(`go install` works once the repository is public. Until then, build from a
-clone of Charthouse in the job.)
+Pin a version (`@v0.1.0`) instead of `@latest` if you want the job to
+change only when you say so.
 
 ### status
 
@@ -448,8 +456,10 @@ $ charthouse version --json
 }
 ```
 
-A build from source without `make build` reports `dev`; `make build` stamps
-the output of `git describe`.
+Release binaries report their tag (`v0.1.0`), and so does
+`go install …@v0.1.0`. `make build` stamps the output of `git describe`, and
+a plain `go build` in a clone reports the pseudo-version Go records for the
+commit. `go run` and test builds report `dev`.
 
 ## Paths
 
@@ -550,7 +560,8 @@ claude mcp add charthouse -- "$(command -v charthouse)" mcp --repo /path/to/repo
 ```
 
 Leave out `--repo` to use the directory the agent starts in. Codex, Cursor,
-VS Code (Copilot), Kiro and Gemini CLI, and MCP over HTTP, are in
+VS Code (Copilot), Kiro, Gemini CLI, Claude Desktop (including the MCP
+Bundle), and MCP over HTTP, are in
 [`agent-setup.md`](agent-setup.md).
 
 ## HTTP API

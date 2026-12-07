@@ -80,17 +80,50 @@ briefing, search, owners, stale-rule checks, a fix, and the same question over
 MCP. [`examples/demo`](examples/demo) explains each step and has a full
 transcript.
 
-## Use it on your repository
+## Install
 
-In the charthouse clone, build the binary and put it somewhere on your
-`PATH` that lasts beyond this shell (agents launch it by name later):
+Charthouse is one static binary. It needs **git 2.31 or later** at run time,
+and nothing else.
+
+**Prebuilt binary** (Linux and macOS, amd64 and arm64), from the
+[releases page](https://github.com/ravistakumar/charthouse/releases):
 
 ```bash
-make build                                # writes ./bin/charthouse
-sudo cp bin/charthouse /usr/local/bin/    # or any directory on your PATH
+VERSION=0.1.0
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')                 # linux or darwin
+ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')  # amd64 or arm64
+NAME=charthouse_${VERSION}_${OS}_${ARCH}
+BASE=https://github.com/ravistakumar/charthouse/releases/download/v$VERSION
+curl -fsSLO "$BASE/$NAME.tar.gz"
+curl -fsSL "$BASE/checksums.txt" | grep " $NAME.tar.gz\$" | shasum -a 256 -c
+tar -xzf "$NAME.tar.gz"
+sudo install "$NAME/charthouse" /usr/local/bin/charthouse   # or any directory on your PATH
+charthouse version
 ```
 
-Then, inside your own repository, with paths of files that exist there:
+Each release also has a build provenance attestation:
+`gh attestation verify "$NAME.tar.gz" --repo ravistakumar/charthouse`.
+The macOS binaries are not signed or notarized; downloaded with `curl` as
+above they run as they are, but one downloaded with a browser is blocked by
+Gatekeeper until you run `xattr -d com.apple.quarantine` on it.
+
+**With Go 1.26 or later:**
+
+```bash
+go install github.com/ravistakumar/charthouse/cmd/charthouse@latest
+```
+
+This puts `charthouse` in `$(go env GOPATH)/bin`.
+
+**From a clone:** `make build` writes `./bin/charthouse`; copy it onto your
+`PATH`.
+
+Put the binary somewhere that lasts beyond this shell: agents launch it
+later with their own `PATH`.
+
+## Use it on your repository
+
+Inside your own repository, with paths of files that exist there:
 
 ```bash
 charthouse context path/to/file.go        # the briefing for a file you are about to change
@@ -150,8 +183,23 @@ claude mcp add charthouse -- "$(command -v charthouse)" mcp --repo /path/to/repo
 
 `$(command -v charthouse)` stores the binary's full path, so the agent finds
 it whatever its own `PATH` is. Other agents take the same command
-(`charthouse mcp`, over stdio). Setup for
-each agent, and the HTTP transport, are in
+(`charthouse mcp`, over stdio); for those configured in JSON, with the
+binary installed as above:
+
+```json
+{
+  "mcpServers": {
+    "charthouse": {
+      "command": "/usr/local/bin/charthouse",
+      "args": ["mcp", "--repo", "/path/to/repo"]
+    }
+  }
+}
+```
+
+Each release also has an MCP Bundle (`charthouse-<version>.mcpb`) for clients
+that install bundles, such as Claude Desktop: open it, and pick the
+repository when asked. Setup for each agent, and the HTTP transport, are in
 [`docs/agent-setup.md`](docs/agent-setup.md).
 
 `--client` names the agent so Charthouse can leave out rules that agent
