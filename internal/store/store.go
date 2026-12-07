@@ -20,6 +20,7 @@ import (
 type Store struct {
 	ix       *model.Index
 	byID     map[string]*model.Fact
+	pos      map[string]int
 	matchers [][]*scope.Matcher
 	catalog  *extract.Catalog
 	owners   []scope.OwnerRule
@@ -41,7 +42,7 @@ type Hit struct {
 
 // New builds a Store.
 func New(ix *model.Index) (*Store, error) {
-	s := &Store{ix: ix, byID: map[string]*model.Fact{}, catalog: &extract.Catalog{Components: ix.Components}}
+	s := &Store{ix: ix, byID: map[string]*model.Fact{}, pos: map[string]int{}, catalog: &extract.Catalog{Components: ix.Components}}
 	s.matchers = make([][]*scope.Matcher, len(ix.Facts))
 	for i := range ix.Facts {
 		f := &ix.Facts[i]
@@ -49,6 +50,7 @@ func New(ix *model.Index) (*Store, error) {
 			return nil, fmt.Errorf("store: duplicate fact id %s", f.ID)
 		}
 		s.byID[f.ID] = f
+		s.pos[f.ID] = i
 		for _, p := range f.Scope.Patterns {
 			if m, err := scope.Compile(p); err == nil {
 				s.matchers[i] = append(s.matchers[i], m)
@@ -177,6 +179,25 @@ func (s *Store) Search(q string, kinds []model.Kind, paths []string, limit int) 
 		hits = hits[:limit]
 	}
 	return hits
+}
+
+// Relevance scores the facts ids against q, which may hold path words and
+// a task description, comparing them with each other only (see
+// subsetScore). Unknown IDs are skipped; facts scoring zero are left out.
+func (s *Store) Relevance(q string, ids []string) map[string]float64 {
+	var idxs []int
+	for _, id := range ids {
+		if i, ok := s.pos[id]; ok {
+			idxs = append(idxs, i)
+		}
+	}
+	out := map[string]float64{}
+	for k, sc := range s.bm.subsetScore(q, idxs) {
+		if sc > 0 {
+			out[s.ix.Facts[idxs[k]].ID] = sc
+		}
+	}
+	return out
 }
 
 func (s *Store) appliesToAny(i int, paths []string) bool {

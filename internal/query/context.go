@@ -5,6 +5,13 @@
 // rules first, then rules marked "(!)" so a stale rule is not left on a
 // later page, then the narrowest scope, ties by source position so output
 // is stable), caps each section, fits a token budget, and cites every line.
+//
+// When more conventions apply than the section has room for, the
+// repository-wide ones (scoped to the whole repository) are chosen, not
+// listed in file order: only those that match the paths' words or the
+// optional task description (store.Relevance), that state an upper-case
+// MUST, NEVER, SHALL or REQUIRED rule, or that are marked "(!)", are kept. They follow the scoped
+// conventions, best match first, and one line counts the rest.
 // Lines whose facts carry checks are marked "(!)". Superseded decisions are
 // never shown in briefings, nor are repo-wide decisions that no link ties to
 // the paths, unless the briefing is for the repository root.
@@ -13,6 +20,7 @@ package query
 import (
 	"cmp"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -35,7 +43,10 @@ type ContextRequest struct {
 	Kinds     []model.Kind
 	MaxTokens int
 	Offset    int
-	Caps      config.Caps
+	// Task optionally describes what the agent is about to do, in its own
+	// words. It only helps choose among repository-wide conventions.
+	Task string
+	Caps config.Caps
 	// Native reports whether the client already loads a fact at launch,
 	// and from which file. Nil means nothing is skipped.
 	Native func(f *model.Fact) (file string, ok bool)
@@ -47,7 +58,10 @@ const TrustLine = "Where a line disagrees with the code, trust the code and say 
 type item struct {
 	text  string
 	must  bool
-	stale bool // the fact carries checks: shown "(!)"
+	wide  bool    // a convention scoped to the whole repository
+	firm  bool    // states an upper-case MUST, NEVER, SHALL or REQUIRED
+	rel   float64 // match with the paths and task; set only when choosing
+	stale bool    // the fact carries checks: shown "(!)"
 	spec  int
 	date  string
 	src   model.Source
@@ -138,7 +152,8 @@ func Context(st *store.Store, req ContextRequest) string {
 					continue
 				}
 			}
-			conv.items = append(conv.items, item{text: convention(f), must: f.Severity == model.Must, stale: len(f.Checks) > 0, spec: spec, src: first(f), id: f.ID})
+			conv.items = append(conv.items, item{text: convention(f), must: f.Severity == model.Must, stale: len(f.Checks) > 0, spec: spec, src: first(f), id: f.ID,
+				wide: repoWide(f.Scope), firm: firmRule.MatchString(sectioned(f))})
 		case model.Decision:
 			if f.Status == model.Superseded || f.Status == model.Deprecated {
 				continue
@@ -161,7 +176,19 @@ func Context(st *store.Store, req ContextRequest) string {
 			inc.items = append(inc.items, item{text: incident(f, paths), spec: spec, date: f.Date, src: first(f), id: f.ID})
 		}
 	}
+	hidden := chooseRepoWide(st, conv, paths, req)
 	slices.SortFunc(conv.items, func(a, b item) int {
+		if hidden >= 0 {
+			// Choosing: scoped rules first, then the best matches.
+			if c := boolCmp(a.wide, b.wide); c != 0 {
+				return c
+			}
+			if a.wide {
+				// Matches before the rest; within each, must rules and
+				// (!) rules first, as everywhere else, then the best match.
+				return cmp.Or(boolCmp(b.rel > 0, a.rel > 0), boolCmp(b.must, a.must), boolCmp(b.stale, a.stale), cmp.Compare(b.rel, a.rel), cmp.Compare(a.src.Path, b.src.Path), cmp.Compare(a.src.Start, b.src.Start), cmp.Compare(a.id, b.id))
+			}
+		}
 		return cmp.Or(boolCmp(b.must, a.must), boolCmp(b.stale, a.stale), cmp.Compare(b.spec, a.spec), cmp.Compare(a.src.Path, b.src.Path), cmp.Compare(a.src.Start, b.src.Start), cmp.Compare(a.id, b.id))
 	})
 	slices.SortFunc(dec.items, func(a, b item) int {
@@ -189,6 +216,17 @@ func Context(st *store.Store, req ContextRequest) string {
 		}
 		conv.extra = append(conv.extra, fmt.Sprintf("- %d %s from %s %s already loaded by your client; not repeated.", n, noun, files, verb))
 	}
+	if hidden > 0 {
+		what := "these paths"
+		if strings.TrimSpace(req.Task) != "" {
+			what = "these paths or the task"
+		}
+		noun := "conventions"
+		if hidden == 1 {
+			noun = "convention"
+		}
+		conv.extra = append(conv.extra, fmt.Sprintf("- %d other repository-wide %s did not match %s; search finds them by keyword.", hidden, noun, what))
+	}
 
 	budget := req.MaxTokens * 4
 	full := false
@@ -209,6 +247,9 @@ func Context(st *store.Store, req ContextRequest) string {
 		// used counts what this section would add, since its lines are
 		// written only after the loop.
 		used := b.Len() + len("\n"+s.title+"\n")
+		for _, l := range s.extra {
+			used += len(l) + 1
+		}
 		for _, it := range items {
 			if shown >= s.cap || full {
 				break
@@ -254,6 +295,77 @@ func Context(st *store.Store, req ContextRequest) string {
 	}
 	b.WriteString(TrustLine + "\n")
 	return b.String()
+}
+
+// firmRule matches an upper-case requirement word, as RFC 2119 writes them.
+var firmRule = regexp.MustCompile(`\b(MUST|NEVER|SHALL|REQUIRED)\b`)
+
+// chooseRepoWide keeps, when the conventions do not all fit, only the
+// repository-wide ones that match the paths or the task or state a firm
+// rule, and sets their rel. It returns how many it dropped, or -1 when
+// everything fits and nothing was chosen.
+func chooseRepoWide(st *store.Store, s *section, paths []string, req ContextRequest) int {
+	var ids []string
+	for _, it := range s.items {
+		if it.wide {
+			ids = append(ids, it.id)
+		}
+	}
+	if len(s.items) <= s.cap || len(ids) == 0 {
+		return -1
+	}
+	rel := st.Relevance(pathWords(paths)+" "+req.Task, ids)
+	kept := s.items[:0]
+	hidden := 0
+	for _, it := range s.items {
+		if it.wide {
+			it.rel = rel[it.id]
+			// A rule marked (!) stays: a stale rule is worth seeing anywhere.
+			if it.rel == 0 && !it.firm && !it.stale {
+				hidden++
+				continue
+			}
+		}
+		kept = append(kept, it)
+	}
+	s.items = kept
+	return hidden
+}
+
+// genericWords are path segments that say nothing about a file's subject.
+var genericWords = map[string]bool{
+	"src": true, "lib": true, "pkg": true, "internal": true, "cmd": true, "app": true, "main": true,
+	"index": true, "mod": true, "init": true, "util": true, "utils": true, "common": true,
+}
+
+// pathWords turns paths into query words: their directory and file names
+// without extensions or generic segments, plus "test" for test files and
+// "documentation" for documents.
+func pathWords(paths []string) string {
+	var out []string
+	for _, p := range paths {
+		segs := strings.Split(p, "/")
+		for i, seg := range segs {
+			if i == len(segs)-1 {
+				lower := strings.ToLower(seg)
+				switch {
+				case strings.Contains(lower, "_test.") || strings.Contains(lower, ".test.") || strings.Contains(lower, ".spec.") || strings.HasPrefix(lower, "test_"):
+					out = append(out, "test")
+				case strings.HasSuffix(lower, ".md") || strings.HasSuffix(lower, ".rst") || strings.HasSuffix(lower, ".adoc"):
+					out = append(out, "documentation")
+				}
+				if dot := strings.Index(seg, "."); dot > 0 {
+					seg = seg[:dot]
+				}
+			}
+			for _, w := range strings.FieldsFunc(seg, func(r rune) bool { return r == '_' || r == '-' || r == '.' }) {
+				if !genericWords[strings.ToLower(w)] {
+					out = append(out, w)
+				}
+			}
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 func boolCmp(a, b bool) int {

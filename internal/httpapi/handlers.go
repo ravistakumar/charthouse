@@ -79,6 +79,11 @@ func (a *api) context(w http.ResponseWriter, r *http.Request) {
 		writeArgError(w, aerr)
 		return
 	}
+	task := q.Get("task")
+	if len(task) > 500 {
+		writeArgError(w, badArg("task", "task is longer than 500 bytes"))
+		return
+	}
 	st, ok := a.store(w, r)
 	if !ok {
 		return
@@ -89,6 +94,7 @@ func (a *api) context(w http.ResponseWriter, r *http.Request) {
 	}
 	text := query.Context(st, query.ContextRequest{
 		Paths:     paths,
+		Task:      task,
 		Kinds:     kinds,
 		MaxTokens: maxTokens,
 		Offset:    offset,

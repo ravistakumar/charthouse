@@ -203,6 +203,11 @@ benchmark, and not tuned to its ten tasks:
    - Run more repetitions.
    - Report the old results next to the new ones.
 
+Items 1 to 5 are in the code since 2026-12-07 (see `CHANGELOG.md`). They
+were checked on three repositories outside this benchmark (celestia-app,
+cosmos-sdk and the MCP Go SDK), not on its tasks. They have not been
+measured with agents yet, so the result above still stands.
+
 ## Reproducing
 
 ```bash

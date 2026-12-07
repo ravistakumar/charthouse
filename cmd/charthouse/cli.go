@@ -329,12 +329,16 @@ func cmdContext(c *cli, args []string) error {
 	kinds := fs.String("kinds", "", "comma-separated kinds to include")
 	maxTokens := fs.Int("max-tokens", query.DefaultTokens, "token budget (200 to 4000)")
 	offset := fs.Int("offset", 0, "skip this many items per section (paging)")
+	task := fs.String("task", "", "what you are about to do; ranks repository-wide rules")
 	pos, err := c.parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) == 0 {
 		return usagef("give at least one path")
+	}
+	if len(*task) > 500 {
+		return usagef("--task must be at most 500 bytes")
 	}
 	ks, err := parseKinds(*kinds)
 	if err != nil {
@@ -355,7 +359,7 @@ func cmdContext(c *cli, args []string) error {
 	if err != nil {
 		return err
 	}
-	req := query.ContextRequest{Paths: paths, Kinds: ks, MaxTokens: *maxTokens, Offset: *offset, Caps: s.Caps()}
+	req := query.ContextRequest{Paths: paths, Task: *task, Kinds: ks, MaxTokens: *maxTokens, Offset: *offset, Caps: s.Caps()}
 	if c.client != "" {
 		req.Native = clients.Native(clients.Normalize(c.client), st.Index().Facts)
 	}

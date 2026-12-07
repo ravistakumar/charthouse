@@ -149,3 +149,35 @@ func TestSearchMatchesPluralsAndCamelCase(t *testing.T) {
 		}
 	}
 }
+
+func TestRelevanceComparesWithinTheSubset(t *testing.T) {
+	var facts []model.Fact
+	var ids []string
+	for i, title := range []string{
+		"Go code is formatted with gofmt.", "Go modules pin their toolchain.", "Go errors wrap with %w.",
+		"Go tests use the standard library.", "Name race tests ConcurrentSafe.", "Go packages have a doc comment.",
+		"Go code avoids init functions.", "Go builds are reproducible.",
+	} {
+		id := "cnv_" + string(rune('a'+i))
+		facts = append(facts, fact(id, model.Convention, title, model.RepoWide()))
+		ids = append(ids, id)
+	}
+	s, err := New(&model.Index{Facts: facts})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// "go" is in nearly all of them: it ranks nothing.
+	if got := s.Relevance("handler go", ids); len(got) != 0 {
+		t.Errorf("common term scored: %v", got)
+	}
+	got := s.Relevance("add a race test for the handler", ids)
+	if got["cnv_e"] == 0 || got["cnv_e"] <= got["cnv_d"] {
+		t.Errorf("relevance %v", got)
+	}
+	if _, ok := got["cnv_a"]; ok {
+		t.Errorf("unrelated fact scored: %v", got)
+	}
+	if got := s.Relevance("race", []string{"nope"}); len(got) != 0 {
+		t.Errorf("unknown id scored: %v", got)
+	}
+}

@@ -5,10 +5,11 @@ Conventions
 - Every payment mutation MUST carry an idempotency key. (services/payments/AGENTS.md:3)
 - Database migrations are append-only; never edit a merged migration. (services/payments/AGENTS.md:4)
 - Payments: MUST use the Money type for amounts, never float. (docs/style.md:5)
+- Payments: Prefer small, pure functions for pricing logic. (docs/style.md:6)
 - (!) "Install dependencies with `npm install`": rule says npm, but the lockfile is pnpm-lock.yaml (pnpm) (CONTRIBUTING.md:5)
 - (!) "Use the helpers in `src/legacy/money` for currency math": "src/legacy/money" is gone; moved to packages/money in c838c88 (CONTRIBUTING.md:10)
-- (!) "Run `make lint-legacy` before a release": "make lint-legacy": no target lint-legacy in Makefile (CONTRIBUTING.md:12)
 - 5 rules from CLAUDE.md and AGENTS.md are already loaded by your client; not repeated.
+- 2 other repository-wide conventions did not match these paths; search finds them by keyword.
 
 Decisions
 - ADR-0007 Idempotency keys on every payment mutation, accepted 2025-03-02 (docs/adr/0007-idempotency-keys.md)
@@ -23,6 +24,6 @@ Incidents
 - INC-482, 2026-02-11, SEV2: Double refunds after a retry storm. This file changed in the fix e97a2db. Lesson: Check the idempotency key before the ledger write. (docs/postmortems/2026-02-11-double-refund.md:17)
 - 2025-11-05: "Switch refunds to async queue" was reverted (3edc1cf)
 
-3 more conventions: call again with offset 6.
+1 more convention: call again with offset 6.
 1 more dependency: call again with offset 4.
 Where a line disagrees with the code, trust the code and say so.

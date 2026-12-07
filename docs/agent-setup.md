@@ -6,8 +6,10 @@ Every command and flag, the HTTP API and troubleshooting are in
 Charthouse speaks MCP over stdio (`charthouse mcp`) and over Streamable HTTP
 (`charthouse serve`, at `/mcp`). It offers two read-only tools:
 
-- `charthouse_context(paths, kinds?, max_tokens?, offset?)`: the briefing for
-  the files the agent is about to read or change.
+- `charthouse_context(paths, task?, kinds?, max_tokens?, offset?)`: the
+  briefing for the files, tests or documents the agent is about to read or
+  change; `task`, a sentence on what it is about to do, helps choose
+  repository-wide rules.
 - `charthouse_search(query, kinds?, paths?, limit?)`: keyword search over
   conventions, decisions, owners, dependencies and incidents.
 

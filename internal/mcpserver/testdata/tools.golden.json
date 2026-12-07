@@ -8,7 +8,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Team conventions, architecture decisions (ADRs), code owners, dependents and past incidents that apply to specific files. Call before editing or reviewing code: pass the paths you will touch and get a short, cited briefing of what the code does not tell you. Each line cites file:line or a commit; lines marked (!) may be outdated. Read-only.",
+    "description": "Conventions, ADRs, code owners, dependents and past incidents this repository records for the given files, tests or docs: only what applies, each line cited, and a plain answer when nothing does. Lines marked (!) may be outdated. Read-only.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -45,6 +45,11 @@
           "maxItems": 20,
           "minItems": 1,
           "type": "array"
+        },
+        "task": {
+          "description": "Optional: what you are about to do, in a sentence. Ranks repository-wide rules.",
+          "maxLength": 500,
+          "type": "string"
         }
       },
       "required": [
@@ -60,7 +65,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Keyword search over this repository's conventions and rules, ADRs and design decisions, CODEOWNERS and ownership, service dependencies, postmortems and incidents. Use for 'why do we…', 'is there a rule about…', 'who owns…', 'what happened in INC-…'. Returns ranked one-line results with sources; superseded decisions are labelled. Not a code search.",
+    "description": "Keyword search over this repository's recorded rules, ADRs, owners, dependencies and incidents: 'why do we…', 'who owns…', 'what happened in INC-…'. Ranked, cited one-line results. Not a code search.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

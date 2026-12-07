@@ -125,7 +125,7 @@ Run 'charthouse <command> -h' for a command's flags.
 
 ### context
 
-`charthouse context [--kinds K,K] [--max-tokens N] [--offset N] PATH...`
+`charthouse context [--kinds K,K] [--max-tokens N] [--offset N] [--task TEXT] PATH...`
 
 The briefing for the files you, or an agent, are about to change: the
 component and its owners, the conventions that apply there, the decisions,
@@ -141,10 +141,11 @@ payments (service) · owners: @acme/payments (.github/CODEOWNERS:4)
 Conventions
 - Every payment mutation MUST carry an idempotency key. (services/payments/AGENTS.md:3)
 - Database migrations are append-only; never edit a merged migration. (services/payments/AGENTS.md:4)
-- Rules: Never commit secrets; configuration comes from the environment. (AGENTS.md:9)
 - Payments: MUST use the Money type for amounts, never float. (docs/style.md:5)
+- Payments: Prefer small, pure functions for pricing logic. (docs/style.md:6)
 - (!) "Install dependencies with `npm install`": rule says npm, but the lockfile is pnpm-lock.yaml (pnpm) (CONTRIBUTING.md:5)
 - (!) "Use the helpers in `src/legacy/money` for currency math": "src/legacy/money" is gone; moved to packages/money in c838c88 (CONTRIBUTING.md:10)
+- 7 other repository-wide conventions did not match these paths; search finds them by keyword.
 
 Decisions
 - ADR-0007 Idempotency keys on every payment mutation, accepted 2025-03-02 (docs/adr/0007-idempotency-keys.md)
@@ -159,7 +160,7 @@ Incidents
 - INC-482, 2026-02-11, SEV2: Double refunds after a retry storm. This file changed in the fix e97a2db. Lesson: Check the idempotency key before the ledger write. (docs/postmortems/2026-02-11-double-refund.md:17)
 - 2025-11-05: "Switch refunds to async queue" was reverted (3edc1cf)
 
-8 more conventions: call again with offset 6.
+1 more convention: call again with offset 6.
 1 more dependency: call again with offset 4.
 Where a line disagrees with the code, trust the code and say so.
 ```
@@ -171,6 +172,19 @@ How a briefing is put together:
   rules marked `(!)` (so a stale rule is not hidden on a later page), then
   the rules with the most specific scope (a nested `AGENTS.md` before the
   root one). Ties are broken by path and line, so the output is stable.
+- **Choosing repository-wide rules.** When more conventions apply than fit
+  on a page, the ones written for the whole repository (a root
+  `CONTRIBUTING.md`, say) are chosen rather than listed in file order. Only
+  those that share an uncommon word with the paths (directory and file
+  names; "test" for a test file, "documentation" for a document) or with
+  `--task` are kept, plus rules marked `(!)` and rules that state MUST,
+  NEVER, SHALL or REQUIRED in capitals. They come after the scoped rules,
+  and one line counts the rest; `search` finds those by keyword. A word
+  found in more than a quarter of those rules (such as "go" in a Go
+  repository) does not count as a match.
+- **`--task TEXT`** (up to 500 bytes) says in a sentence what you are about
+  to do. It only helps choose repository-wide rules; without it, the paths
+  alone choose.
 - **Budget.** About 800 tokens by default; `--max-tokens` takes 200 to 4,000.
   Each section also shows a fixed number of lines per page (conventions 6,
   decisions 3, dependencies 4, incidents 3; see [configuration](#configuration)).
@@ -194,10 +208,11 @@ Conventions
 - Every payment mutation MUST carry an idempotency key. (services/payments/AGENTS.md:3)
 - Database migrations are append-only; never edit a merged migration. (services/payments/AGENTS.md:4)
 - Payments: MUST use the Money type for amounts, never float. (docs/style.md:5)
+- Payments: Prefer small, pure functions for pricing logic. (docs/style.md:6)
 - (!) "Install dependencies with `npm install`": rule says npm, but the lockfile is pnpm-lock.yaml (pnpm) (CONTRIBUTING.md:5)
 - (!) "Use the helpers in `src/legacy/money` for currency math": "src/legacy/money" is gone; moved to packages/money in c838c88 (CONTRIBUTING.md:10)
-- (!) "Run `make lint-legacy` before a release": "make lint-legacy": no target lint-legacy in Makefile (CONTRIBUTING.md:12)
 - 5 rules from CLAUDE.md and AGENTS.md are already loaded by your client; not repeated.
+- 2 other repository-wide conventions did not match these paths; search finds them by keyword.
 
 Decisions
 - ADR-0007 Idempotency keys on every payment mutation, accepted 2025-03-02 (docs/adr/0007-idempotency-keys.md)
@@ -212,7 +227,7 @@ Incidents
 - INC-482, 2026-02-11, SEV2: Double refunds after a retry storm. This file changed in the fix e97a2db. Lesson: Check the idempotency key before the ledger write. (docs/postmortems/2026-02-11-double-refund.md:17)
 - 2025-11-05: "Switch refunds to async queue" was reverted (3edc1cf)
 
-3 more conventions: call again with offset 6.
+1 more convention: call again with offset 6.
 1 more dependency: call again with offset 4.
 Where a line disagrees with the code, trust the code and say so.
 ```
@@ -238,13 +253,8 @@ payments (service)
 
 Conventions
 - (!) "Run `make lint-legacy` before a release": "make lint-legacy": no target lint-legacy in Makefile (CONTRIBUTING.md:12)
-- Rules: Use pnpm for all package scripts. (AGENTS.md:7)
-- Rules: Run `make test` before pushing. (AGENTS.md:8)
-- Rules: API responses use `application/json`; see https://example.com/api-guide for details. (AGENTS.md:10)
-- Keep pull requests under 400 changed lines. (CLAUDE.md:3)
-- Setup: Local overrides go in `local.settings.json`, which git ignores. (CONTRIBUTING.md:6)
+- 7 other repository-wide conventions did not match these paths; search finds them by keyword.
 
-2 more conventions: call again with offset 12.
 Where a line disagrees with the code, trust the code and say so.
 ```
 
@@ -258,14 +268,15 @@ $ charthouse context --kinds convention,ownership services/checkout/src/cart.ts 
 - services/checkout/src/cart.ts: checkout (service) · owners: @acme/checkout (.github/CODEOWNERS:5)
 
 Conventions
-- Rules: Never commit secrets; configuration comes from the environment. (AGENTS.md:9)
-- Payments: MUST use the Money type for amounts, never float. (docs/style.md:5)
-- (!) "Install dependencies with `npm install`": rule says npm, but the lockfile is pnpm-lock.yaml (pnpm) (CONTRIBUTING.md:5)
-- (!) "Use the helpers in `src/legacy/money` for currency math": "src/legacy/money" is gone; moved to packages/money in c838c88 (CONTRIBUTING.md:10)
-- (!) "Run `make lint-legacy` before a release": "make lint-legacy": no target lint-legacy in Makefile (CONTRIBUTING.md:12)
 - Format prices with the shared `formatPrice` helper. (.cursor/rules/checkout.mdc:6)
+- Payments: MUST use the Money type for amounts, never float. (docs/style.md:5)
+- (!) "Use the helpers in `src/legacy/money` for currency math": "src/legacy/money" is gone; moved to packages/money in c838c88 (CONTRIBUTING.md:10)
+- Rules: Use pnpm for all package scripts. (AGENTS.md:7)
+- Code: Generated clients live in `packages/api-client/`. (CONTRIBUTING.md:11)
+- (!) "Install dependencies with `npm install`": rule says npm, but the lockfile is pnpm-lock.yaml (pnpm) (CONTRIBUTING.md:5)
+- 6 other repository-wide conventions did not match these paths; search finds them by keyword.
 
-7 more conventions: call again with offset 6.
+1 more convention: call again with offset 6.
 Where a line disagrees with the code, trust the code and say so.
 ```
 
@@ -546,8 +557,9 @@ next command.
 
 `charthouse mcp` serves two read-only tools over stdio:
 
-- `charthouse_context(paths, kinds?, max_tokens?, offset?)`: the briefing
-  above, for the files the agent is about to read or change.
+- `charthouse_context(paths, task?, kinds?, max_tokens?, offset?)`: the
+  briefing above, for the files, tests or documents the agent is about to
+  read or change; `task` is the optional sentence of `--task`.
 - `charthouse_search(query, kinds?, paths?, limit?)`: the search above.
 
 The server's instructions tell the agent to call `charthouse_context` before
@@ -571,7 +583,7 @@ read-only.
 
 | Route | Parameters | Returns |
 |---|---|---|
-| `/v1/context` | `path` (repeatable, required), `kind`, `max_tokens`, `offset`, `client` | `{"paths": [...], "text": "..."}` |
+| `/v1/context` | `path` (repeatable, required), `task`, `kind`, `max_tokens`, `offset`, `client` | `{"paths": [...], "text": "..."}` |
 | `/v1/search` | `q` (required, up to 256 bytes), `kind`, `path`, `limit` | `{"text": "...", "results": [facts]}` |
 | `/v1/facts` | `kind`, `path` | `{"facts": [...]}`, at most 500, with `"truncated": true` past that |
 | `/v1/owners` | `path` (repeatable, required) | owners of each path, with sources |

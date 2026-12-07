@@ -7,6 +7,36 @@ may change formats and tools.
 
 ## [Unreleased]
 
+Changes made after the first with/without benchmark found no measurable
+effect (see `docs/benchmark.md`).
+
+### Added
+
+- `charthouse_context` takes an optional `task`: a sentence on what the
+  agent is about to do. `charthouse context --task` and `/v1/context?task=`
+  do the same. A call with paths only works as before.
+
+### Changed
+
+- When more conventions apply than fit on a page, repository-wide ones are
+  chosen by their match with the paths and the task, not listed in file
+  order. Firm (MUST, NEVER, SHALL, REQUIRED) and `(!)` rules are kept; one
+  line counts the rest. Briefings in large repositories get shorter.
+- ADRs link to the paths they name anywhere in their text, not only in the
+  stored excerpt, so a decision reaches the code it is about. When the
+  decision section is only subsections, the excerpt is taken from them.
+- `dead_path` no longer flags a path that still exists under another
+  directory; it may be named relative to that directory.
+- Shorter tool descriptions and server instructions. They now say to call
+  the tool before changing tests and documents too.
+
+### Upgrading
+
+- The decisions extractor and the index stages changed version, so an index
+  cached by an earlier build, including a file given with `--index`, no
+  longer matches. It is rebuilt and rewritten the first time it is used;
+  nothing needs to be done, and no old index is ever served.
+
 ## [0.1.0] - YYYY-MM-DD
 
 The first version: a deterministic index of what a repository already says

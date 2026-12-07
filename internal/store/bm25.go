@@ -178,3 +178,44 @@ func (x *bm25) score(q string) []float64 {
 	}
 	return out
 }
+
+// subsetScore scores the documents idxs against q with IDF taken over the
+// subset alone. A term in more than a quarter of a subset of eight or more
+// documents tells them apart too little to count ("go" in a Go repository).
+func (x *bm25) subsetScore(q string, idxs []int) []float64 {
+	out := make([]float64, len(idxs))
+	if len(idxs) == 0 {
+		return out
+	}
+	n := float64(len(idxs))
+	sum := 0
+	for _, i := range idxs {
+		sum += x.lens[i]
+	}
+	avg := float64(sum) / n
+	seen := map[string]bool{}
+	for _, t := range queryTerms(q) {
+		if seen[t] {
+			continue
+		}
+		seen[t] = true
+		df := 0
+		for _, i := range idxs {
+			if x.docs[i][t] > 0 {
+				df++
+			}
+		}
+		if df == 0 || (len(idxs) >= 8 && 4*df > len(idxs)) {
+			continue
+		}
+		idf := math.Log(1 + (n-float64(df)+0.5)/(float64(df)+0.5))
+		for k, i := range idxs {
+			f := float64(x.docs[i][t])
+			if f == 0 {
+				continue
+			}
+			out[k] += idf * f * (k1 + 1) / (f + k1*(1-b+b*float64(x.lens[i])/avg))
+		}
+	}
+	return out
+}

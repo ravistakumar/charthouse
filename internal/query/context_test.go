@@ -88,15 +88,17 @@ func TestContextBudget(t *testing.T) {
 
 func TestContextOffsetPages(t *testing.T) {
 	st := sampleStore(t)
-	req := ContextRequest{Paths: []string{"services/payments/src/refund.ts"}}
+	// Caps of 2 leave no room for every convention, so the repository-wide
+	// ones are chosen by the task and follow the scoped one.
+	req := ContextRequest{Paths: []string{"services/payments/src/refund.ts"}, Task: "add a pnpm package script"}
 	req.Caps.Conventions, req.Caps.Decisions, req.Caps.Dependencies, req.Caps.Incidents = 2, 3, 4, 3
 	p1 := Context(st, req)
-	if !strings.Contains(p1, "more conventions: call again with offset 2.") {
+	if !strings.Contains(p1, "more conventions: call again with offset 2.") || !strings.Contains(p1, "idempotency key") || !strings.Contains(p1, "Use pnpm") {
 		t.Fatalf("%s", p1)
 	}
 	req.Offset = 2
 	p2 := Context(st, req)
-	if strings.Contains(p2, "MUST use the Money") || !strings.Contains(p2, "Use pnpm") {
+	if !strings.Contains(p2, "MUST use the Money") || strings.Contains(p2, "Use pnpm") || !strings.Contains(p2, "(!)") {
 		t.Fatalf("page 2:\n%s", p2)
 	}
 }
@@ -268,5 +270,80 @@ func TestContextStaleRulesRankAfterMustBeforeTheRest(t *testing.T) {
 	must, bang, scoped := strings.Index(got, "MUST hold"), strings.Index(got, "(!)"), strings.Index(got, "Scoped ordinary")
 	if must < 0 || bang < 0 || scoped < 0 || !(must < bang && bang < scoped) {
 		t.Errorf("want must, then (!), then the scoped rule:\n%s", got)
+	}
+}
+
+// manyRepoWide is a repository with more repository-wide conventions than
+// a briefing has room for, as in large projects' CONTRIBUTING files.
+func manyRepoWide(t *testing.T) *store.Store {
+	t.Helper()
+	facts := []model.Fact{
+		conv("cnv_scoped", "Handlers log through the shared logger.", "", model.DirScope("api"), "api/AGENTS.md", 2),
+	}
+	for i, title := range []string{
+		"Prerequisites: Go 1.26+",
+		"Prerequisites: Docker for integration tests",
+		"Do not open public issues for security vulnerabilities.",
+		"A pull request is ready to merge after one day.",
+		"Do not add comments that restate the code.",
+		"Name tests that run under the race detector with the suffix ConcurrentSafe.",
+		"Stable interfaces MUST NOT be modified.",
+		"Changelog entries go under Unreleased.",
+		"Release notes are written by maintainers.",
+		"Benchmarks report allocations.",
+	} {
+		facts = append(facts, conv(fmt.Sprintf("cnv_%02d", i), title, "", model.RepoWide(), "CONTRIBUTING.md", 10*(i+1)))
+	}
+	ix := &model.Index{Facts: facts}
+	ix.Normalize()
+	st, err := store.New(ix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// With more repository-wide rules than fit, file order must not decide
+// which ones an agent sees: they are chosen by their match with the paths
+// and the task, and the rest are counted, not listed.
+func TestContextRepoWideRankedByRelevance(t *testing.T) {
+	st := manyRepoWide(t)
+	got := Context(st, ContextRequest{Paths: []string{"api/handler_test.go"}, Task: "add a concurrency test for the race detector"})
+	for _, want := range []string{"Handlers log through", "ConcurrentSafe", "MUST NOT be modified", "other repository-wide conventions"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+	for _, not := range []string{"Prerequisites: Go", "ready to merge", "Release notes"} {
+		if strings.Contains(got, not) {
+			t.Errorf("unrelated %q shown in\n%s", not, got)
+		}
+	}
+	if strings.Index(got, "Handlers log") > strings.Index(got, "ConcurrentSafe") {
+		t.Errorf("scoped rule not first:\n%s", got)
+	}
+}
+
+// The same paths without a task still pick by the paths ("test" from a
+// test file), and a client that sends no task gets a shorter briefing,
+// never one padded with unrelated rules.
+func TestContextRepoWideWithoutTask(t *testing.T) {
+	st := manyRepoWide(t)
+	got := Context(st, ContextRequest{Paths: []string{"api/handler_test.go"}})
+	if !strings.Contains(got, "ConcurrentSafe") || strings.Contains(got, "Release notes") {
+		t.Errorf("paths only:\n%s", got)
+	}
+	got = Context(st, ContextRequest{Paths: []string{"api/server.go"}})
+	if strings.Contains(got, "Prerequisites") || !strings.Contains(got, "MUST NOT be modified") || !strings.Contains(got, "other repository-wide conventions") {
+		t.Errorf("no match:\n%s", got)
+	}
+}
+
+// When every repository-wide rule fits, nothing is chosen or hidden.
+func TestContextFewRepoWideAllShown(t *testing.T) {
+	got := Context(sampleStore(t), ContextRequest{Paths: []string{"services/payments/src/refund.ts"}, Task: "unrelated words"})
+	want := Context(sampleStore(t), ContextRequest{Paths: []string{"services/payments/src/refund.ts"}})
+	if got != want {
+		t.Errorf("a task changed a briefing with room for every rule:\n%s\nvs\n%s", got, want)
 	}
 }

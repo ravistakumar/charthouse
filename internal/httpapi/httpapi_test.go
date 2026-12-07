@@ -378,6 +378,7 @@ func TestErrorShape(t *testing.T) {
 		{"/v1/context?path=a&max_tokens=4001", "max_tokens"},
 		{"/v1/context?path=a&max_tokens=x", "max_tokens"},
 		{"/v1/context?path=a&offset=-1", "offset"},
+		{"/v1/context?path=a&task=" + strings.Repeat("x", 501), "task"},
 		{"/v1/search", "q"},
 		{"/v1/search?q=%20", "q"},
 		{"/v1/search?q=" + strings.Repeat("x", 257), "q"},

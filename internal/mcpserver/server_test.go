@@ -11,6 +11,7 @@ import (
 	"github.com/ravistakumar/charthouse/internal/config"
 	"github.com/ravistakumar/charthouse/internal/golden"
 	"github.com/ravistakumar/charthouse/internal/model"
+	"github.com/ravistakumar/charthouse/internal/query"
 	"github.com/ravistakumar/charthouse/internal/store"
 )
 
@@ -74,8 +75,8 @@ func TestToolsListGolden(t *testing.T) {
 	b, _ := json.MarshalIndent(res.Tools, "", "  ")
 	golden.Assert(t, "testdata/tools.golden.json", append(b, '\n'))
 	compact, _ := json.Marshal(res.Tools)
-	if len(compact)+len(Instructions) > 4096 {
-		t.Fatalf("tool list plus instructions is %d bytes; keep it under 4 KiB", len(compact)+len(Instructions))
+	if len(compact)+len(Instructions) > 2400 {
+		t.Fatalf("tool list plus instructions is %d bytes; every model call re-reads them, keep them under 2400", len(compact)+len(Instructions))
 	}
 }
 
@@ -133,5 +134,33 @@ func TestContextEmptyRepo(t *testing.T) {
 	text, isErr := call(t, cs, "charthouse_context", map[string]any{"paths": []string{"main.go"}})
 	if isErr || !strings.HasPrefix(text, "No recorded conventions") {
 		t.Fatalf("%v %q", isErr, text)
+	}
+}
+
+// task is optional: a client that sends only paths gets exactly what it got
+// before task existed, and one that sends a task gets rules chosen by it.
+func TestContextTaskIsOptional(t *testing.T) {
+	var facts []model.Fact
+	for _, text := range []string{
+		"Prerequisites: Go 1.26+", "Prerequisites: Docker", "Do not open public issues for vulnerabilities.",
+		"A pull request is ready to merge after one day.", "Benchmarks report allocations.",
+		"Release notes are written by maintainers.", "Name race tests with the suffix ConcurrentSafe.",
+	} {
+		facts = append(facts, rule(text, "CONTRIBUTING.md"))
+	}
+	src := newSource(t, facts...)
+	cs := connect(t, src, "", "test")
+	plain, isErr := call(t, cs, "charthouse_context", map[string]any{"paths": []string{"handler.go"}})
+	want := query.Context(src.st, query.ContextRequest{Paths: []string{"handler.go"}, Caps: src.Caps()})
+	if isErr || plain != want {
+		t.Fatalf("paths only:\n%s\nwant\n%s", plain, want)
+	}
+	withTask, isErr := call(t, cs, "charthouse_context", map[string]any{"paths": []string{"handler.go"}, "task": "add a race test"})
+	if isErr || !strings.Contains(withTask, "ConcurrentSafe") || strings.Contains(withTask, "Release notes") {
+		t.Fatalf("with task:\n%s", withTask)
+	}
+	_, isErr = call(t, cs, "charthouse_context", map[string]any{"paths": []string{"handler.go"}, "task": strings.Repeat("x", 501)})
+	if !isErr {
+		t.Fatal("a task over 500 characters must be a tool error")
 	}
 }
