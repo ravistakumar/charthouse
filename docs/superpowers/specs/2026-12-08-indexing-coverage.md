@@ -289,3 +289,110 @@ kept out.
 
 The size numbers (briefing bytes on the same 300 files, tool-definition
 bytes) are reported before and after each step.
+
+## Addendum 2: process filter built, ranking not (2026-12-09)
+
+All labels in this addendum follow the labelling protocol
+(`2026-12-08-labelling-protocol.md`). In the hand check, the model and the
+hand labels agree on rule against not-rule for 43 of 48 units.
+
+### Selection set, grown
+
+- **The rules:** 269 indexed units labelled *rule* under the protocol. A
+  model gave each the files it applies to; 98 concern commits, pull
+  requests or process and have no files.
+- **The pairs:** 133 rules, up to three matching files each, give 389
+  rule–file pairs.
+- **The split:** by a hash of the rule into a development half (195 pairs)
+  and a held-out half (194).
+- **Task descriptions:** a model wrote one per file from its path alone,
+  never seeing the rule.
+- **Intervals:** 95% bootstrap, clustered by rule.
+
+| Build | Rule shown, no task | Rule shown, with task |
+|---|---|---|
+| Before (`88aaae8`) | 62 / 389, 15.9% [10.3, 21.9] | 67 / 389, 17.2% [12.1, 22.8] |
+| Process filter (`d43a7f1`) | 62 / 389 | 67 / 389 |
+
+Split by the kind of rule (before = after):
+
+| Rule kind | No task | With task |
+|---|---|---|
+| Specific: a directory or kind of file (tests, changesets, a package) | 56 / 158 (35%) | 53 / 158 |
+| General: all code in the language | 6 / 231 (3%) | 14 / 231 |
+
+Counting a rule as reaching Claude Code when it is either shown or in a
+file that Claude Code loads at launch: 178 of 389 pairs without a task,
+185 with one.
+
+### Step 1: the process filter, built (`d43a7f1`)
+
+- **What it marks:** 247 of 2,268 conventions in the 30 repositories.
+- **Validation:** on a fresh sample (seed 41, 100 marked units and 100 that
+  were not marked):
+  - **What is marked:** 3 of the 100 marked units are rules, 97 are
+    procedure or other. The bar was 85% noise.
+  - **Rules kept:** an estimated 99% of rules stay unmarked. The bar was
+    90%.
+- **A caution on the unmarked units:** only 38 of 100 are rules in this
+  run, against 57 and 66 in earlier samples of indexed units. The
+  labeller's precision figures vary by about that much between runs and
+  samples; the two bars above do not depend on them.
+- **Effect on selection:** none. The filter removed lines from 58 of the
+  300 size-check briefings, but no target rule gained a slot. A slot left
+  free goes to the next rule that matches the path, or stays empty.
+- **Size, on the same 300 files, before → after:**
+
+| | Before | After |
+|---|---|---|
+| Median briefing bytes | 1,288 | 1,262 |
+| 90th percentile bytes | 2,361 | 2,334 |
+| Maximum bytes | 2,829 | 2,945 |
+| Conventions shown, median | 5 | 4 |
+
+  One briefing grew by 282 bytes, because a longer rule took a freed slot.
+  The token budget still holds.
+- **Tool definitions:** 2,912 bytes, unchanged.
+
+### Step 2: ranking, measured and not built
+
+Variants were tried on the development half only, without and with a task
+description:
+
+| Variant | No task | With task |
+|---|---|---|
+| Current ranking | 28 / 195 | 31 / 195 |
+| Rule text only (no heading, source path or id) | 26 | 30 |
+| Rule text plus heading | 28 | 31 |
+| A word for the file's language (`go`, `rust`, …) added to the path words | 34 | 38 |
+| Language word plus rule text only | 32 | 36 |
+| Scoped rules also ranked by relevance within one scope depth | 28 | 31 |
+| Scoped ranking plus language word | 34 | 38 |
+
+- **Held-out check:** only the language word gained, so it alone was run on
+  the held-out half.
+  - Without a task: −2.1 points [−8.4, +4.0].
+  - With a task: +2.1 points [0.0, +5.2].
+  - The median briefing grows by 57 to 168 bytes.
+- **Verdict:** neither interval excludes zero, so the gain is not supported
+  and it is not built.
+
+### What this says
+
+- **General rules** are 59% of the pairs and are almost never shown. Rules
+  such as "Use short variable names when the context is clear" or "Brevity
+  is good" apply to every file. Nothing in a path or a task tells one of
+  them apart from the other dozens, and a briefing has six slots. Where
+  they reach an agent, it is through the instruction files the client loads
+  at launch.
+- **Specific rules** are shown about a third of the time. The misses are
+  mostly:
+  - rules about a kind of file whose path words do not appear in the rule,
+    for example changeset wording or snapshot tests;
+  - large nested instruction files, with up to 93 rules in one file.
+- **Lexical ranking is near its limit here.** Matching on the heading or
+  the text, and adding the language word, move the number by less than the
+  interval.
+- **So adding sources (steps 2 and 3) cannot pay off** until there is a way
+  to tell which rules a file needs. What would move it is outside this
+  plan: a signal for the kind of file each rule is about.
