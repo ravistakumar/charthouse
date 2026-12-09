@@ -332,6 +332,11 @@ counts the runs in which a Charthouse result cited the rule's source line.
 | k6-2 | comments wrap at 100 | yes | 0/5 | 5 | 5 |
 | k6-3 | terminal text wraps at 80 | no | 0/5 | 4 | 1 |
 
+These 18 tasks have now been seen, like round 1's ten before them. Work
+after round 2 (indexing coverage first) looks at their results, so they
+cannot measure that work. A future round needs new tasks, drafted by agents
+that have not seen any of it.
+
 ### What round 2 says
 
 - **Still no measurable effect.** The comparison fixed before the round
