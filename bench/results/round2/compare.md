@@ -1,4 +1,4 @@
-## runs (60 runs)
+## bench/results/runs.jsonl (60 runs)
 
 | Tasks | Arm | Rules followed | Task done | Called Charthouse | Median input tokens | Median turns | Median seconds |
 |---|---|---|---|---|---|---|---|
@@ -32,7 +32,7 @@
 | otel-2 | concurrent-safe-test-name | yes | 0/3 | 0/3 | 1/3 |
 | otel-3 | migration-notes-fragment | no | 0/3 | 3/3 | 3/3 |
 
-## runs-r2 (180 runs)
+## bench/results/round2/runs.jsonl (180 runs)
 
 | Tasks | Arm | Rules followed | Task done | Called Charthouse | Median input tokens | Median turns | Median seconds |
 |---|---|---|---|---|---|---|---|

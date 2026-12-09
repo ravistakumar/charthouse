@@ -383,12 +383,16 @@ for r in 1 2 3 4 5; do
   BENCH_ROUND=2 BENCH_SANDBOXED=1 python3 bench/bench.py run --reps $r --jobs 3 --model sonnet
 done
 BENCH_ROUND=2 python3 bench/bench.py report --write
-python3 bench/compare.py runs runs-r2 > bench/results/round2/compare.md
+python3 bench/compare.py bench/results/runs.jsonl bench/results/round2/runs.jsonl \
+  > bench/results/round2/compare.md
 ```
 
 Round 1's per-run results are in [`bench/results/runs.jsonl`](../bench/results/runs.jsonl),
 and its table is in [`bench/results/table.md`](../bench/results/table.md).
 Round 2's are in [`bench/results/round2/`](../bench/results/round2/).
-Transcripts are not published, because they contain local paths. Round 1
+Each `runs.jsonl` keeps only the fields listed in `PUBLIC_META` and
+`PUBLIC_SCORE` in `bench/bench.py`, plus `rules_cited`. `bench/compare.py`
+needs nothing else. Transcripts are not published, because they contain
+local paths. Round 1
 used about 6% of a weekly subscription limit and round 2 about 5%; other
 work shared the limit at both times.

@@ -448,15 +448,64 @@ def cmd_report(a):
     text = "\n".join(lines)
     print(text)
     if a.write:
-        rows = [{"run": m["run"], "task": m["task"], "arm": m["arm"], "rep": m["rep"], "model": m["model"],
-                 "seconds": m["seconds"], "exit": m["exit"], **{k: v for k, v in m["score"].items()}}
-                for m in runs]
+        rows = [public_row(m, tasks[m["task"]]) for m in runs]
         os.makedirs(RESULTS, exist_ok=True)
         with open(os.path.join(RESULTS, "runs.jsonl"), "w") as f:
             for r in rows:
                 f.write(json.dumps(r, sort_keys=True) + "\n")
         with open(os.path.join(RESULTS, "table.md"), "w") as f:
             f.write(text + "\n")
+
+
+# The fields of a run that are published in results/*/runs.jsonl. Anything
+# else in meta.json (the workspace path, an API error message) stays local.
+PUBLIC_META = ("run", "task", "arm", "rep", "model", "seconds", "exit")
+PUBLIC_SCORE = ("rules", "verify", "diffstat", "tool_calls", "turns", "input_tokens", "output_tokens",
+                "cost_usd_list", "charthouse_calls", "charthouse_before_first_edit")
+
+
+def public_row(m, task):
+    row = {k: m[k] for k in PUBLIC_META}
+    row.update({k: m["score"].get(k) for k in PUBLIC_SCORE})
+    # Whether a Charthouse result in the transcript cited each rule's source
+    # line: computed here because transcripts are not published.
+    text = briefing_text(os.path.join(RUNS, m["run"], "transcript.jsonl"))
+    row["rules_cited"] = {r["id"]: cites(text, r["source"]) for r in task.get("rules", [])}
+    return row
+
+
+def briefing_text(path):
+    """The text of every Charthouse tool result in a stream-json transcript."""
+    ids, texts = set(), []
+    with open(path) as f:
+        for line in f:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            msg = ev.get("message") if isinstance(ev, dict) else None
+            content = msg.get("content", []) if isinstance(msg, dict) else []
+            for c in content if isinstance(content, list) else []:
+                if not isinstance(c, dict):
+                    continue
+                if c.get("type") == "tool_use" and c.get("name", "").startswith("mcp__charthouse"):
+                    ids.add(c.get("id"))
+                elif c.get("type") == "tool_result" and c.get("tool_use_id") in ids:
+                    body = c.get("content")
+                    if isinstance(body, list):
+                        body = "".join(x.get("text", "") for x in body if isinstance(x, dict))
+                    texts.append(body or "")
+    return "\n".join(texts)
+
+
+def cites(text, source):
+    """Whether text cites a line named in source ("path:line", several allowed)."""
+    for p, line in re.findall(r"([\w./-]+):(\d+)", source):
+        n = int(line)
+        for m in re.finditer(re.escape(p) + r":(\d+)(?:-(\d+))?", text):
+            if int(m.group(1)) <= n <= int(m.group(2) or m.group(1)):
+                return True
+    return False
 
 
 def main():

@@ -12,5 +12,8 @@
 .vscode/
 *.jsonl
 !internal/**/testdata/**/*.jsonl
+# Published benchmark results (bench.py report --write keeps only safe fields).
+!/bench/results/runs.jsonl
+!/bench/results/round2/runs.jsonl
 /LAUNCH.md
 /RELEASE_NOTES_*.md
