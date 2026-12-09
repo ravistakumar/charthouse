@@ -179,3 +179,113 @@ corpus after each step:
 - Step 3 adds about 60.
 - Briefing size stays within the caps by design. Whether the right rules
   win the slots is step 6.
+
+## Addendum: validation, selection and turns (2026-12-08, later)
+
+The orchestrator asked for three things before building: measure selection
+first, explain the extra turns, and say how skill-file procedure steps are
+kept out.
+
+### Step 0: the frozen rules, on a fresh sample
+
+- **How it was labelled:** the rules were frozen in a script before sampling,
+  with a new seed and no unit from the earlier samples.
+- **Stricter labeller:** a stronger model, with a fourth label, *procedure*,
+  for a step of one task as opposed to a standing rule.
+- **Baseline relabelled:** today's indexed units were labelled again the same
+  way, so the numbers compare.
+
+| Source | n | Rule | Procedure | User | Other |
+|---|---|---|---|---|---|
+| Indexed today (baseline) | 100 | **57%** | 8 | 1 | 34 |
+| Step 1: skill files, procedure filter kept | 80 | 18% | 53 | 6 | 7 |
+| Step 1: skill files, procedure filter dropped | 80 | 16% | 65 | 0 | 2 |
+| Step 2: linked, topic-named guides | 72 | 53% | 7 | 12 | 15 |
+| Step 3: conditional shape | 34 | 59% | 2 | 0 | 12 |
+
+- **The bar:** the lenient labeller put the baseline at 81%, so the 75% bar
+  was set against it. Under the strict labeller the baseline itself is 57%,
+  and no step reaches 75%.
+- **Steps 2 and 3** are as precise as what is indexed today, no better.
+- **Step 1 fails.**
+  - Skill files are mostly task procedure.
+  - The planned filter (drop ordered-list items and items under "steps",
+    "workflow", "usage" and similar headings) does not separate procedure
+    from rules: kept 18% against dropped 16%.
+  - Nothing simple found here does. Step 1 is not built.
+
+### Selection, measured first
+
+- **The test set:**
+  - 81 indexed units labelled *rule* earlier. For 50 of them a model named
+    the files the rule applies to (a glob); the other 31 concern commits,
+    pull requests or issues.
+  - 43 of those rules have matching files. For each, up to three random
+    matching files were briefed with `charthouse context`: 122 pairs.
+- **The result:** the rule appears in **18 of 122** briefings (15%), and for
+  10 of 43 rules on at least one of their files.
+  - With `--client claude-code`, 8 of 122. The 10 left out are in files
+    Claude Code already loads, which is intended.
+- **Every miss is a full briefing.** In all 104 misses the conventions
+  section was at its cap with others left out.
+- **What takes the slots:**
+  - process paragraphs ("Backends maintained by third-party maintainers are
+    reviewed at the whim…", npm publish recovery, a benchmark recipe);
+  - setup instructions;
+  - rules whose headings share an incidental word with the path ("rules",
+    "test", "playground").
+- **The rest of the pairing:** the pairs are coarse (a glob can pair a
+  testing rule with a `go.mod`), and these briefings had no task
+  description, which agents pass in practice (78 of 78 calls in round 2).
+- **What it means:** selection is the bottleneck. Adding sources now would
+  only add competition, as the orchestrator expected. Two general causes:
+  1. Process and procedure text is indexed as conventions. It is 42% of
+     today's index under the strict labels (procedure plus other).
+  2. Path words are matched against section headings, which name the
+     process ("Backends", "Testing") rather than the rule.
+
+### Where round 2's extra turns went
+
+- **Totals:** with Charthouse, real-repository runs made 14.1 tool calls
+  against 11.4 without (+2.7):
+  - +1.0: the `charthouse_context` call itself. 78 of 80 runs called it
+    exactly once, with one path in most calls and never a second page.
+  - +0.4: build and test commands (`go test`, `go vet`, lint).
+  - +0.6: edits and writes.
+  - +0.6: reads, searches and listings.
+- **Not from reading the briefing's sources:** 3 of 175 Read calls opened a
+  file the briefing cited.
+- **Concentration:** the extra calls fall in open-component-model's tasks
+  (+3 to +8 calls a run) and otel-2. There the briefing named commands
+  ("Run `task generate`…", "`task tools:lint` runs golangci-lint…") and the
+  agents ran them, along with more `go test` and `go vet`.
+  - That is the briefing working as written, not waste that can be shown.
+    ocm-1's rules were kept in 8 of 10 runs with the briefing and 3 of 10
+    without it, although those are seen round 1 tasks.
+- **No general change found that removes turns:**
+  - one call for several paths already exists and was not needed;
+  - there were no re-calls with an offset.
+- **The general lever is selection:** fewer process lines in the briefing
+  gives fewer reasons to run procedures that do not apply to the change.
+
+### Revised plan
+
+1. **Precision before coverage.** Keep process and procedure text out of
+   conventions.
+   - A general test, frozen before it is validated, for example sections
+     whose heading or text is about releases, publishing, triage,
+     governance, review roles, environment setup or benchmarks.
+   - Validated on a fresh labelled sample: it must remove procedure and
+     other text while keeping 90% or more of the rules.
+2. **Ranking.** Match path words against the rule's text rather than its
+   section heading, and prefer rules whose text names the path's language,
+   extension or directory.
+   - The 43-rule set is split in half. Tune on one half, report on the
+     other, with the caps unchanged.
+3. **Only then,** steps 2 and 3, re-validated against the new baseline.
+4. Step 1 (skill files) is dropped unless a procedure filter is found that
+   works.
+5. Step 5 (`rule_files:`) stays last, as an escape hatch.
+
+The size numbers (briefing bytes on the same 300 files, tool-definition
+bytes) are reported before and after each step.
