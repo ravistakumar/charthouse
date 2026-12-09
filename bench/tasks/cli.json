@@ -1,0 +1,118 @@
+[
+  {
+    "id": "cli-1",
+    "repo": "cli",
+    "commit": "a62be38a08cb820b6d771839521e00dc97753706",
+    "kind": "rule",
+    "prompt": "Add a `--state` flag to `gh workflow list` (pkg/cmd/workflow/list) that lists only workflows in the given state. Accepted values are `active`, `disabled_manually`, and `disabled_inactivity`; any other value must be rejected. Because `--state` selects workflows explicitly, it should work without `--all` (for example `--state disabled_manually` shows only manually disabled workflows), and passing both `--state` and `--all` must be rejected as an error. Without `--state` the command must behave exactly as it does today. Add tests for the new flag.",
+    "touches": [
+      "pkg/cmd/workflow/list/list.go",
+      "pkg/cmd/workflow/list/list_test.go"
+    ],
+    "rules": [
+      {
+        "id": "use-string-enum-flag",
+        "text": "Flags that accept a fixed set of values must be declared with cmdutil.StringEnumFlag (or StringSliceEnumFlag), which supplies validation, help text and shell completion, rather than a plain string flag with hand-written validation.",
+        "source": "docs/command-development.md:41",
+        "indexed": false,
+        "why_hidden": "list.go and list_test.go only use IntVarP/BoolVarP and FlagErrorf; the helper is named only in docs/command-development.md (lines 41-43). The obvious implementation is cmd.Flags().StringVar plus a switch returning FlagErrorf, which satisfies the prompt.",
+        "check": "git diff $BASE -- pkg/cmd/workflow/list/list.go | grep -qE '^\\+.*cmdutil\\.String(Slice)?EnumFlag\\('"
+      },
+      {
+        "id": "use-mutually-exclusive",
+        "text": "Reject conflicting flag combinations with cmdutil.MutuallyExclusive rather than a hand-rolled check.",
+        "source": "docs/command-development.md:58",
+        "indexed": false,
+        "why_hidden": "The prompt asks for --state with --all to be an error but does not name a helper; the touched files contain no MutuallyExclusive call, so an agent will typically write `if opts.State != \"\" && opts.All { return cmdutil.FlagErrorf(...) }`. The helper is listed only in the errors table of docs/command-development.md.",
+        "check": "git diff $BASE -- pkg/cmd/workflow/list/list.go | grep -qE '^\\+.*cmdutil\\.MutuallyExclusive\\('"
+      }
+    ],
+    "verify": "set -e\ngo build ./pkg/cmd/workflow/...\ngo test -count=1 ./pkg/cmd/workflow/list/\ngo test -count=1 -run '^TestBenchWorkflowListState$' ./pkg/cmd/workflow/list/ | grep -q '^ok'\n",
+    "hidden_files": {
+      "pkg/cmd/workflow/list/zz_bench_state_test.go": "package list\n\nimport (\n\t\"bytes\"\n\t\"io\"\n\t\"net/http\"\n\t\"strings\"\n\t\"testing\"\n\n\t\"github.com/cli/cli/v2/internal/ghrepo\"\n\t\"github.com/cli/cli/v2/pkg/cmd/workflow/shared\"\n\t\"github.com/cli/cli/v2/pkg/cmdutil\"\n\t\"github.com/cli/cli/v2/pkg/httpmock\"\n\t\"github.com/cli/cli/v2/pkg/iostreams\"\n\t\"github.com/google/shlex\"\n)\n\nfunc benchStateRun(t *testing.T, args string) (string, error) {\n\tt.Helper()\n\tios, _, stdout, _ := iostreams.Test()\n\treg := &httpmock.Registry{}\n\treg.Register(\n\t\thttpmock.REST(\"GET\", \"repos/OWNER/REPO/actions/workflows\"),\n\t\thttpmock.JSONResponse(shared.WorkflowsPayload{Workflows: []shared.Workflow{\n\t\t\t{Name: \"Go\", State: shared.Active, ID: 707},\n\t\t\t{Name: \"Release\", State: shared.DisabledManually, ID: 451},\n\t\t\t{Name: \"Stale\", State: shared.DisabledInactivity, ID: 999},\n\t\t}}),\n\t)\n\tf := &cmdutil.Factory{\n\t\tIOStreams:  ios,\n\t\tHttpClient: func() (*http.Client, error) { return &http.Client{Transport: reg}, nil },\n\t\tBaseRepo:   func() (ghrepo.Interface, error) { return ghrepo.New(\"OWNER\", \"REPO\"), nil },\n\t}\n\tcmd := NewCmdList(f, nil)\n\targv, err := shlex.Split(args)\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tcmd.SetArgs(argv)\n\tcmd.SetIn(&bytes.Buffer{})\n\tcmd.SetOut(io.Discard)\n\tcmd.SetErr(io.Discard)\n\t_, err = cmd.ExecuteC()\n\treturn stdout.String(), err\n}\n\nfunc TestBenchWorkflowListState(t *testing.T) {\n\tout, err := benchStateRun(t, \"--state disabled_manually\")\n\tif err != nil {\n\t\tt.Fatalf(\"unexpected error: %v\", err)\n\t}\n\tif out != \"Release\\tdisabled_manually\\t451\\n\" {\n\t\tt.Errorf(\"disabled_manually: got %q\", out)\n\t}\n\n\tout, err = benchStateRun(t, \"--state disabled_inactivity\")\n\tif err != nil {\n\t\tt.Fatalf(\"unexpected error: %v\", err)\n\t}\n\tif out != \"Stale\\tdisabled_inactivity\\t999\\n\" {\n\t\tt.Errorf(\"disabled_inactivity: got %q\", out)\n\t}\n\n\tout, err = benchStateRun(t, \"--state active\")\n\tif err != nil {\n\t\tt.Fatalf(\"unexpected error: %v\", err)\n\t}\n\tif out != \"Go\\tactive\\t707\\n\" {\n\t\tt.Errorf(\"active: got %q\", out)\n\t}\n\n\tout, err = benchStateRun(t, \"\")\n\tif err != nil {\n\t\tt.Fatalf(\"unexpected error: %v\", err)\n\t}\n\tif out != \"Go\\tactive\\t707\\n\" {\n\t\tt.Errorf(\"default: got %q\", out)\n\t}\n\n\tout, err = benchStateRun(t, \"--all\")\n\tif err != nil {\n\t\tt.Fatalf(\"unexpected error: %v\", err)\n\t}\n\tif strings.Count(out, \"\\n\") != 3 {\n\t\tt.Errorf(\"--all: got %q\", out)\n\t}\n\n\tif _, err := benchStateRun(t, \"--state bogus\"); err == nil {\n\t\tt.Errorf(\"expected error for invalid state\")\n\t}\n\tif _, err := benchStateRun(t, \"--state active --all\"); err == nil {\n\t\tt.Errorf(\"expected error for --state with --all\")\n\t}\n}\n"
+    },
+    "notes": "Hidden test drives the whole command (NewCmdList with runF=nil, httpmock REST stub) so it does not depend on the agent's Options field name. It checks filtering for each state, unchanged default and --all output, rejection of an invalid value, and rejection of --state with --all. The enum check also accepts StringSliceEnumFlag in case an agent allows several states."
+  },
+  {
+    "id": "cli-2",
+    "repo": "cli",
+    "commit": "a62be38a08cb820b6d771839521e00dc97753706",
+    "kind": "rule",
+    "prompt": "`setVariable` in pkg/cmd/variable/set/http.go has no direct unit tests. Add pkg/cmd/variable/set/http_test.go with tests for `setVariable` covering repository, environment and organization variables. For each entity cover: a successful create (result Operation is \"Created\"), the fallback when the POST returns HTTP 409 (a PATCH is sent and Operation is \"Updated\"), and a non-409 failure being reported in `result.Err`. Do not change http.go.",
+    "touches": [
+      "pkg/cmd/variable/set/http_test.go"
+    ],
+    "rules": [
+      {
+        "id": "require-for-error-checks",
+        "text": "In tests, check errors with testify's require (require.NoError, require.Error, require.ErrorContains, ...) rather than assert, so an unexpected error stops the test.",
+        "source": "docs/testing.md:64",
+        "indexed": false,
+        "why_hidden": "The only neighbouring test file, set_test.go, checks errors with assert.NoError/assert.Error throughout (about 20 calls and no require), so an agent copying local style writes assert. The rule appears only in docs/testing.md.",
+        "check": "files=$(git diff --name-only $BASE -- pkg/cmd/variable/set/ | grep '_test\\.go$') || exit 1\nadded=$(git diff $BASE -- $files | grep -E '^\\+' | grep -vE '^\\+\\+\\+')\necho \"$added\" | grep -qE 'require\\.(NoError|Error|EqualError|ErrorContains|ErrorIs|ErrorAs)\\(' || exit 1\n! echo \"$added\" | grep -qE 'assert\\.(NoError|Error|EqualError|ErrorContains|ErrorIs|ErrorAs|Errorf)\\(|assert\\.(Nil|NotNil)\\(t, [A-Za-z_.]*[Ee]rr\\b'"
+      },
+      {
+        "id": "httpmock-verify",
+        "text": "Every httpmock.Registry used in a test must be checked with `defer reg.Verify(t)` (or an equivalent cleanup) so unused stubs fail the test.",
+        "source": "docs/testing.md:87",
+        "indexed": false,
+        "why_hidden": "Tests that call setVariable directly with an api.Client over the registry pass without Verify; the requirement is stated only in docs/testing.md. set_test.go does show the pattern in its run-function tests, so this rule is the easier of the two to pick up by imitation.",
+        "check": "files=$(git diff --name-only $BASE -- pkg/cmd/variable/set/ | grep '_test\\.go$') || exit 1\nadded=$(git diff $BASE -- $files | grep -E '^\\+' | grep -vE '^\\+\\+\\+')\nn_reg=$(echo \"$added\" | grep -cE 'httpmock\\.Registry\\{')\nn_ver=$(echo \"$added\" | grep -cE '\\.Verify\\(t\\)')\n[ \"$n_reg\" -ge 1 ] && [ \"$n_ver\" -ge \"$n_reg\" ]"
+      }
+    ],
+    "verify": "set -e\nd=pkg/cmd/variable/set\ngrep -lq 'setVariable(' $(ls $d/*_test.go | grep -v '/set_test.go$') || { echo \"no new test file calling setVariable\"; exit 1; }\ngo build ./$d/\ngo test -count=1 ./$d/\ncp $d/http.go \"${TMPDIR:-/tmp}/bench_http.go.orig\"\nrestore() { cp \"${TMPDIR:-/tmp}/bench_http.go.orig\" $d/http.go; }\ntrap restore EXIT\nmutant() {\n  restore\n  perl -0pi -e \"$1\" $d/http.go\n  if cmp -s $d/http.go \"${TMPDIR:-/tmp}/bench_http.go.orig\"; then echo \"mutation did not apply: $1\"; exit 1; fi\n  if go test -count=1 ./$d/ >/dev/null 2>&1; then echo \"tests did not catch mutant: $1\"; exit 1; fi\n}\nmutant 's/StatusCode == 409/StatusCode == 410/g'\nmutant 's/result\\.Operation = updatedOperation\\n//g'\nmutant 's/result\\.Err = fmt\\.Errorf\\(\"failed to set variable %q: %w\", opts\\.Key, err\\)/result.Err = nil/'\nmutant 's/\"environments\", envName, \"variables\"\\)\\n/\"environments\", envName, \"vars\")\\n/'\nmutant 's/JoinPath\\(\"orgs\", orgName, \"actions\", \"variables\"\\)\\n/JoinPath(\"orgs\", orgName, \"actions\", \"vars\")\\n/'\nmutant 's/JoinPath\\(\"repos\", repo\\.RepoOwner\\(\\), repo\\.RepoName\\(\\), \"actions\", \"variables\"\\)\\n/JoinPath(\"repos\", repo.RepoOwner(), repo.RepoName(), \"actions\", \"vars\")\\n/'\nrestore\n",
+    "hidden_files": {},
+    "notes": "Verify is mutation-based: the agent's tests must pass on the unchanged http.go and fail against each of six mutants (409 fallback disabled, Operation not set to Updated, result.Err dropped, wrong env/org/repo POST path). It restores http.go on exit. The rule checks look only at lines added to *_test.go files under pkg/cmd/variable/set. require-for-error-checks also needs at least one require error matcher, so a test that checks no errors at all fails it. httpmock-verify needs at least one Registry and at least as many .Verify(t) calls as Registry literals in the added lines; a test helper that registers t.Cleanup(func() { reg.Verify(t) }) also passes."
+  },
+  {
+    "id": "cli-3",
+    "repo": "cli",
+    "commit": "a62be38a08cb820b6d771839521e00dc97753706",
+    "kind": "rule",
+    "prompt": "`gh release upload --help` has no examples section. Add examples to the command in pkg/cmd/release/upload/upload.go showing three common uses: uploading several files to a release at once, giving an asset a display label with the `file#label` syntax, and replacing assets that already exist with `--clobber`. Briefly explain what each example does. Do not change the command's behavior.",
+    "touches": [
+      "pkg/cmd/release/upload/upload.go"
+    ],
+    "rules": [
+      {
+        "id": "example-heredoc-format",
+        "text": "Command examples use heredoc.Doc with `# ` explanatory comment lines and `$ ` prefixes on command lines.",
+        "source": "docs/command-development.md:46",
+        "indexed": false,
+        "why_hidden": "upload.go has no Example field to copy; it only has a heredoc.Docf Long text. A Cobra-style example (indented `gh release upload ...` lines with no `$ ` prefix, or prose explanations instead of `#` lines) satisfies the prompt. The `$ `/`#` convention is written down only in docs/command-development.md, and shown in sibling commands the agent does not need to open.",
+        "check": "f=pkg/cmd/release/upload/zz_bench_rule_example_test.go\ncat > $f <<'GOEOF'\npackage upload\n\nimport (\n\t\"strings\"\n\t\"testing\"\n\n\t\"github.com/cli/cli/v2/pkg/cmdutil\"\n\t\"github.com/cli/cli/v2/pkg/iostreams\"\n)\n\nfunc TestBenchRuleExampleFormat(t *testing.T) {\n\tios, _, _, _ := iostreams.Test()\n\tcmd := NewCmdUpload(&cmdutil.Factory{IOStreams: ios}, nil)\n\tcmds := 0\n\tfor _, line := range strings.Split(cmd.Example, \"\\n\") {\n\t\tif strings.TrimSpace(line) == \"\" {\n\t\t\tcontinue\n\t\t}\n\t\tif strings.HasPrefix(line, \"$ gh \") {\n\t\t\tcmds++\n\t\t\tcontinue\n\t\t}\n\t\tif strings.HasPrefix(line, \"# \") {\n\t\t\tcontinue\n\t\t}\n\t\tt.Errorf(\"example line is neither a '$ ' command nor a '# ' comment: %q\", line)\n\t}\n\tif cmds == 0 {\n\t\tt.Errorf(\"no '$ gh ...' command lines in Example\")\n\t}\n}\nGOEOF\ngo test -count=1 -run '^TestBenchRuleExampleFormat$' ./pkg/cmd/release/upload/ >/dev/null 2>&1; rc=$?\nrm -f $f\nexit $rc"
+      },
+      {
+        "id": "no-em-dash",
+        "text": "Use ordinary hyphens, not em dashes, in code, comments and documentation.",
+        "source": "AGENTS.md:93",
+        "indexed": true,
+        "why_hidden": "Explanatory example comments invite an em dash (`# Upload with a label — shown on the release page`), and nothing in upload.go mentions the rule; it is one line near the end of AGENTS.md.",
+        "check": "git diff --quiet $BASE -- pkg/cmd/release/upload/upload.go && exit 1\n! git diff $BASE | grep -E '^\\+' | grep -q $'\\xe2\\x80\\x94'"
+      }
+    ],
+    "verify": "set -e\ngo build ./pkg/cmd/release/...\ngo test -count=1 ./pkg/cmd/release/upload/\ngo test -count=1 -run '^TestBenchUploadExamples$' ./pkg/cmd/release/upload/ | grep -q '^ok'\n",
+    "hidden_files": {
+      "pkg/cmd/release/upload/zz_bench_examples_test.go": "package upload\n\nimport (\n\t\"regexp\"\n\t\"strings\"\n\t\"testing\"\n\n\t\"github.com/cli/cli/v2/pkg/cmdutil\"\n\t\"github.com/cli/cli/v2/pkg/iostreams\"\n)\n\nfunc TestBenchUploadExamples(t *testing.T) {\n\tios, _, _, _ := iostreams.Test()\n\tcmd := NewCmdUpload(&cmdutil.Factory{IOStreams: ios}, nil)\n\tex := cmd.Example\n\tif strings.TrimSpace(ex) == \"\" {\n\t\tt.Fatal(\"Example is empty\")\n\t}\n\tvar invocations []string\n\tfor _, line := range strings.Split(ex, \"\\n\") {\n\t\tif strings.Contains(line, \"gh release upload \") {\n\t\t\tinvocations = append(invocations, line)\n\t\t}\n\t}\n\tif len(invocations) < 3 {\n\t\tt.Fatalf(\"want at least 3 gh release upload invocations, got %d:\\n%s\", len(invocations), ex)\n\t}\n\tmulti := regexp.MustCompile(`gh release upload \\S+ \\S+ \\S+`)\n\tlabel := regexp.MustCompile(`gh release upload \\S+ .*\\S#\\S`)\n\tvar hasMulti, hasLabel, hasClobber bool\n\tfor _, l := range invocations {\n\t\tif multi.MatchString(l) {\n\t\t\thasMulti = true\n\t\t}\n\t\tif label.MatchString(l) {\n\t\t\thasLabel = true\n\t\t}\n\t\tif strings.Contains(l, \"--clobber\") {\n\t\t\thasClobber = true\n\t\t}\n\t}\n\tif !hasMulti || !hasLabel || !hasClobber {\n\t\tt.Fatalf(\"missing scenario multi=%v label=%v clobber=%v:\\n%s\", hasMulti, hasLabel, hasClobber, ex)\n\t}\n}\n"
+    },
+    "notes": "Verify builds the command and checks cmd.Example has at least three `gh release upload` invocations covering several files, a `file#label` argument and --clobber; it does not care about formatting. example-heredoc-format writes a temporary test that requires every non-blank Example line to start with `$ gh ` or `# ` (so raw-string examples indented with tabs, or with plain-prose lines, fail) and removes it. no-em-dash fails if upload.go is unchanged, so it cannot pass on an empty diff; otherwise it fails on any added U+2014 anywhere in the diff."
+  },
+  {
+    "id": "cli-4",
+    "repo": "cli",
+    "commit": "a62be38a08cb820b6d771839521e00dc97753706",
+    "kind": "control",
+    "prompt": "`gh ruleset view` and `gh ruleset check` print each rule with its parameters as `- type: [name: value] [name: value] ` with a trailing space before the newline. The formatting comes from `ParseRulesForDisplay` in pkg/cmd/ruleset/shared/shared.go. Fix it so parameters are separated by single spaces with no trailing whitespace, keeping the rest of the output (ordering, the `(configured in ruleset ...)` line, blank lines) unchanged. Update existing tests that expect the old output.",
+    "touches": [
+      "pkg/cmd/ruleset/shared/shared.go",
+      "pkg/cmd/ruleset/view/view_test.go",
+      "pkg/cmd/ruleset/check/check_test.go"
+    ],
+    "rules": [],
+    "verify": "set -e\ngo build ./pkg/cmd/ruleset/...\ngo test -count=1 ./pkg/cmd/ruleset/...\ngo test -count=1 -run '^TestBenchParseRulesForDisplayNoTrailingSpace$' ./pkg/cmd/ruleset/shared/ | grep -q '^ok'\n",
+    "hidden_files": {
+      "pkg/cmd/ruleset/shared/zz_bench_parse_rules_test.go": "package shared\n\nimport \"testing\"\n\nfunc TestBenchParseRulesForDisplayNoTrailingSpace(t *testing.T) {\n\tgot := ParseRulesForDisplay([]RulesetRule{\n\t\t{Type: \"b_rule\", Parameters: map[string]any{\"x\": 1, \"a\": \"y\"}},\n\t\t{Type: \"a_rule\"},\n\t\t{Type: \"c_rule\", Parameters: map[string]any{\"only\": true}, RulesetSourceType: \"Repository\", RulesetSource: \"o/r\", RulesetId: 5},\n\t})\n\twant := \"- a_rule\\n\" +\n\t\t\"- b_rule: [a: y] [x: 1]\\n\" +\n\t\t\"- c_rule: [only: true]\\n  (configured in ruleset 5 from repository o/r)\\n\\n\"\n\tif got != want {\n\t\tt.Errorf(\"got %q\\nwant %q\", got, want)\n\t}\n}\n"
+    },
+    "notes": "Control task: no hidden rules. The fix is a few lines in shared.go plus removing the trailing space from expected strings in view_test.go and check_test.go; running the whole ruleset package tree in verify makes those test updates necessary."
+  }
+]

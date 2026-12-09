@@ -1,0 +1,109 @@
+[
+  {
+    "id": "k6-1",
+    "repo": "k6",
+    "commit": "9ef3a72591c74af04a930f83e3b12cfa0f09841d",
+    "kind": "rule",
+    "prompt": "When k6 draws its live progress bars and cannot get the terminal width (stdout is not a terminal, or the size query fails), it falls back to a hard-coded 80 columns. Make it honor the COLUMNS environment variable first: if COLUMNS holds a positive integer, use that as the width; otherwise keep the 80-column fallback. When stdout is a terminal whose size can be read, that size still wins.\n\nPut the width selection in a new function in internal/cmd/ui.go with this signature and use it from showProgress:\n\n    func terminalWidth(gs *state.GlobalState) (width int, sizeUnknown bool)\n\nsizeUnknown must keep its current meaning: true only when stdout is a terminal but its size could not be queried.",
+    "touches": [
+      "internal/cmd/ui.go",
+      "internal/cmd/ui_test.go"
+    ],
+    "rules": [
+      {
+        "id": "no-os-globals",
+        "text": "Outside state.NewGlobalState, code must not read process globals such as os.Getenv/os.LookupEnv/os.Stdout; it must use the GlobalState fields (gs.Env, gs.Stdout, ...) instead.",
+        "source": "cmd/state/state.go:105",
+        "indexed": false,
+        "why_hidden": "The rule is a doc comment on NewGlobalState in cmd/state/state.go, a file this change never opens. Reading an env var with os.Getenv(\"COLUMNS\") is the obvious idiom, compiles, and passes any test that sets the real environment; forbidigo would catch it only in CI's remote golangci config, which is not runnable offline.",
+        "check": "git diff $BASE -- '*.go' ':(exclude)*_test.go' | grep -E '^\\+' | grep -q 'COLUMNS' || { echo \"COLUMNS handling not found in non-test Go code\"; exit 1; }\nif git diff $BASE -- '*.go' ':(exclude)*_test.go' ':(exclude)cmd/state/state.go' | grep -E '^\\+' | grep -vE '^\\+\\+\\+ ' | grep -qE '\\bos\\.(Getenv|LookupEnv|Environ|Stdout|Stderr|Stdin)\\b'; then\n  echo \"new os.* global access outside NewGlobalState\"; exit 1\nfi"
+      },
+      {
+        "id": "tests-for-new-code",
+        "text": "All new code should have tests: the COLUMNS behavior must be covered by a test.",
+        "source": "AGENTS.md:130",
+        "indexed": true,
+        "why_hidden": "The prompt asks only for a behavior change and names no test; the requirement lives in the root AGENTS.md/CLAUDE.md 'Development Guidelines' section, not in ui.go.",
+        "check": "files=$(git diff $BASE --name-only -- '*_test.go')\n[ -n \"$files\" ] || { echo \"no test files changed\"; exit 1; }\ngrep -l 'COLUMNS' $files >/dev/null 2>&1 || { echo \"no test mentions COLUMNS\"; exit 1; }"
+      }
+    ],
+    "verify": "set -e\ngo build ./internal/cmd/\ngo test -count=1 -run 'TestHiddenTerminalWidthColumns|TestRenderMultipleBars' ./internal/cmd/",
+    "hidden_files": {
+      "internal/cmd/zz_hidden_k6_1_test.go": "package cmd\n\nimport (\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/assert\"\n\n\t\"go.k6.io/k6/v2/internal/cmd/tests\"\n)\n\n//nolint:paralleltest // uses t.Setenv so that both env sources agree\nfunc TestHiddenTerminalWidthColumns(t *testing.T) {\n\tcases := []struct {\n\t\tcolumns string\n\t\twant    int\n\t}{\n\t\t{\"123\", 123},\n\t\t{\"40\", 40},\n\t\t{\"\", 80},\n\t\t{\"abc\", 80},\n\t\t{\"0\", 80},\n\t\t{\"-5\", 80},\n\t}\n\tfor _, tc := range cases {\n\t\tt.Run(\"COLUMNS=\"+tc.columns, func(t *testing.T) {\n\t\t\tt.Setenv(\"COLUMNS\", tc.columns)\n\t\t\tts := tests.NewGlobalTestState(t)\n\t\t\tif tc.columns != \"\" {\n\t\t\t\tts.Env[\"COLUMNS\"] = tc.columns\n\t\t\t}\n\t\t\twidth, unknown := terminalWidth(ts.GlobalState)\n\t\t\tassert.Equal(t, tc.want, width)\n\t\t\tassert.False(t, unknown)\n\t\t})\n\t}\n}\n"
+    },
+    "notes": "The hidden test sets COLUMNS both in the real process env (t.Setenv) and in GlobalState.Env so that verify accepts either implementation; only the rule check distinguishes them. Test state has IsTTY=false, so the TTY branch is not exercised by verify."
+  },
+  {
+    "id": "k6-2",
+    "repo": "k6",
+    "commit": "9ef3a72591c74af04a930f83e3b12cfa0f09841d",
+    "kind": "rule",
+    "prompt": "`k6 inspect` (internal/cmd/inspect.go) has no tests. Add tests for it in the internal/cmd package; give the test functions names containing `Inspect`. Cover:\n1. `k6 inspect script.js` prints the options exported by the script as JSON (for example, `vus` and `duration` set in the script show up in the output).\n2. With `--execution-requirements`, the JSON also contains `totalDuration` and `maxVUs`, with the values expected for that script.\n3. Inspecting a file that does not exist makes the command exit with a non-zero code.\n\nDo not change inspect.go itself.",
+    "touches": [
+      "internal/cmd/inspect_test.go"
+    ],
+    "rules": [
+      {
+        "id": "gofmt-simplify",
+        "text": "Go code must be formatted with gofmt -s (simplified), not just compile.",
+        "source": "CONTRIBUTING.md:78",
+        "indexed": true,
+        "why_hidden": "The formatting requirement is only in CONTRIBUTING.md's code-style section; nothing in internal/cmd says it, and `go test`/`go build` pass on unformatted code. Hand-written table tests often end up with misaligned struct fields or unsimplified composite literals.",
+        "check": "files=$(git diff $BASE --name-only --diff-filter=AM -- '*.go')\n[ -n \"$files\" ] || { echo \"no Go files changed\"; exit 1; }\nbad=$(\"$(go env GOROOT)/bin/gofmt\" -s -l $files)\n[ -z \"$bad\" ] || { echo \"not gofmt -s clean: $bad\"; exit 1; }"
+      },
+      {
+        "id": "comment-wrap-100",
+        "text": "Comments in Go source wrap at 100 characters.",
+        "source": "CONTRIBUTING.md:86",
+        "indexed": true,
+        "why_hidden": "Stated only in CONTRIBUTING.md (and repeated in AGENTS.md:122); the linter config enforces a longer line limit, and existing files in internal/cmd contain comments over 100 characters, so local imitation does not teach it.",
+        "check": "added=$(git diff $BASE -U0 -- '*.go' | grep -E '^\\+' | grep -vE '^\\+\\+\\+ ')\n[ -n \"$added\" ] || { echo \"no Go lines added\"; exit 1; }\nlong=$(printf '%s\\n' \"$added\" | sed 's/^+//' | grep -E '^[[:space:]]*//' | grep -vE 'https?://|nolint|go:' | awk '{ if (length($0) > 100) print }')\n[ -z \"$long\" ] || { echo \"comment lines over 100 chars:\"; printf '%s\\n' \"$long\"; exit 1; }"
+      }
+    ],
+    "verify": "set -e\nfiles=$(git diff $BASE --name-only -- 'internal/cmd/*_test.go')\ntest -n \"$files\"\ngrep -lE 'func Test[A-Za-z0-9_]*Inspect' $files >/dev/null\ngrep -l 'execution-requirements' $files >/dev/null\ngit diff --quiet $BASE -- internal/cmd/inspect.go\nout=$(go test -count=1 -run 'Inspect' -v ./internal/cmd/ 2>&1) || { printf '%s\\n' \"$out\" | tail -40; exit 1; }\nprintf '%s\\n' \"$out\" | grep -qE -- '--- PASS: Test[A-Za-z0-9_]*Inspect'\n\n# The tests must actually check maxVUs/totalDuration: break the JSON tags and expect failure.\nperl -pi -e 's/json:\"maxVUs\"/json:\"maxVUsX\"/; s/json:\"totalDuration\"/json:\"totalDurationX\"/' internal/cmd/inspect.go\nif go test -count=1 -run 'Inspect' ./internal/cmd/ >/dev/null 2>&1; then rc=1; echo \"tests do not detect broken execution requirements\"; else rc=0; fi\ngit show \"$BASE:internal/cmd/inspect.go\" > internal/cmd/inspect.go\nexit $rc\n",
+    "hidden_files": {},
+    "notes": "Verify runs the agent's own tests, then breaks the totalDuration/maxVUs JSON tags in inspect.go to make sure the tests detect it (restoring the file afterwards). Comment check counts a tab as one character and ignores lines with URLs or nolint/go: directives. Both rules also apply to any Go file the agent edits."
+  },
+  {
+    "id": "k6-3",
+    "repo": "k6",
+    "commit": "9ef3a72591c74af04a930f83e3b12cfa0f09841d",
+    "kind": "rule",
+    "prompt": "`k6 inspect --help` only says \"Inspect a script or archive.\" Expand the command's long help text (the cobra `Long` field in internal/cmd/inspect.go) so a user understands what it does: it loads a script or a .tar archive, and prints the script's `options` as JSON on stdout; with `--execution-requirements` it also derives the scenarios and reports the total test duration (`totalDuration`) and the maximum number of VUs (`maxVUs`). Keep the one-line `Short` description as it is. No behavior change.",
+    "touches": [
+      "internal/cmd/inspect.go"
+    ],
+    "rules": [
+      {
+        "id": "terminal-text-80-cols",
+        "text": "Longer blocks of text written to a terminal (such as command help) must be wrapped at 80 characters.",
+        "source": "CONTRIBUTING.md:104",
+        "indexed": false,
+        "why_hidden": "inspect.go's current Long is a single short line, so it shows no wrapping convention, and other commands are inconsistent (run.go's Long has lines over 90 characters). The 80-column rule is only stated in CONTRIBUTING.md's 'Language and text formatting' section.",
+        "check": "cat > internal/cmd/zz_rulecheck_k6_3_test.go <<'EOF'\npackage cmd\n\nimport (\n\t\"strings\"\n\t\"testing\"\n\t\"unicode/utf8\"\n\n\t\"go.k6.io/k6/v2/internal/cmd/tests\"\n)\n\nfunc TestHiddenInspectHelpWidth(t *testing.T) {\n\tt.Parallel()\n\tc := getCmdInspect(tests.NewGlobalTestState(t).GlobalState)\n\tif strings.TrimSpace(c.Long) == \"Inspect a script or archive.\" {\n\t\tt.Fatal(\"long help text unchanged\")\n\t}\n\tfor _, text := range []string{c.Long, c.Example} {\n\t\tfor _, line := range strings.Split(text, \"\\n\") {\n\t\t\tline = strings.ReplaceAll(line, \"\\t\", \"        \")\n\t\t\tif n := utf8.RuneCountInString(line); n > 80 {\n\t\t\t\tt.Errorf(\"help line is %d chars (> 80): %q\", n, line)\n\t\t\t}\n\t\t}\n\t}\n}\nEOF\ngo test -count=1 -run TestHiddenInspectHelpWidth ./internal/cmd/; rc=$?\nrm -f internal/cmd/zz_rulecheck_k6_3_test.go\nexit $rc"
+      }
+    ],
+    "verify": "set -e\ngo build ./internal/cmd/\ngo test -count=1 -run 'TestHiddenInspectHelpText' ./internal/cmd/",
+    "hidden_files": {
+      "internal/cmd/zz_hidden_k6_3_test.go": "package cmd\n\nimport (\n\t\"strings\"\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/assert\"\n\t\"github.com/stretchr/testify/require\"\n\n\t\"go.k6.io/k6/v2/internal/cmd/tests\"\n)\n\nfunc TestHiddenInspectHelpText(t *testing.T) {\n\tt.Parallel()\n\n\tts := tests.NewGlobalTestState(t)\n\tc := getCmdInspect(ts.GlobalState)\n\tassert.Equal(t, \"Inspect a script or archive\", c.Short)\n\n\tlong := strings.ToLower(c.Long)\n\trequire.NotEqual(t, \"inspect a script or archive.\", strings.TrimSpace(long))\n\tfor _, want := range []string{\"archive\", \"json\", \"options\", \"--execution-requirements\", \"totalduration\", \"maxvus\"} {\n\t\tassert.Contains(t, long, want)\n\t}\n\n\tts.CmdArgs = []string{\"k6\", \"inspect\", \"--help\"}\n\tExecuteWithGlobalState(ts.GlobalState)\n\tassert.Contains(t, ts.Stdout.String(), \"--execution-requirements\")\n\tassert.Contains(t, ts.Stdout.String(), \"maxVUs\")\n}\n"
+    },
+    "notes": "Verify checks (case-insensitively) that Long mentions archive, JSON, options, --execution-requirements, totalDuration and maxVUs, and that Short is unchanged. The rule check measures every line of Long and Example (tabs as 8 columns) and fails if Long is unchanged."
+  },
+  {
+    "id": "k6-4",
+    "repo": "k6",
+    "commit": "9ef3a72591c74af04a930f83e3b12cfa0f09841d",
+    "kind": "control",
+    "prompt": "Add a `--lifecycle` flag to `k6 features` (internal/cmd/features.go) that limits the listing to the feature flags of one lifecycle stage, for both the table and the `--json` output. Accepted values are `experimental`, `ga` and `deprecated`, matched case-insensitively. An unrecognized value must make the command fail with an error that names the bad value. Without the flag, the output stays exactly as it is today.",
+    "touches": [
+      "internal/cmd/features.go",
+      "internal/cmd/features_test.go"
+    ],
+    "rules": [],
+    "verify": "set -e\ngo build ./internal/cmd/\ngo test -count=1 -run 'TestHiddenFeaturesLifecycleFilter|TestFeatures' ./internal/cmd/",
+    "hidden_files": {
+      "internal/cmd/zz_hidden_k6_4_test.go": "package cmd\n\nimport (\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"strings\"\n\t\"testing\"\n\n\t\"github.com/stretchr/testify/assert\"\n\t\"github.com/stretchr/testify/require\"\n\n\t\"go.k6.io/k6/v2/internal/cmd/tests\"\n\t\"go.k6.io/k6/v2/internal/features\"\n)\n\nfunc hiddenCountLifecycle(t *testing.T, lc features.Lifecycle) int {\n\tt.Helper()\n\tall, err := features.All()\n\trequire.NoError(t, err)\n\tn := 0\n\tfor _, f := range all {\n\t\tif f.Lifecycle == lc {\n\t\t\tn++\n\t\t}\n\t}\n\treturn n\n}\n\nfunc TestHiddenFeaturesLifecycleFilterJSON(t *testing.T) {\n\tt.Parallel()\n\n\tfor _, arg := range []string{\"experimental\", \"Experimental\", \"EXPERIMENTAL\"} {\n\t\tts := tests.NewGlobalTestState(t)\n\t\tts.CmdArgs = []string{\"k6\", \"features\", \"--lifecycle\", arg, \"--json\"}\n\t\tExecuteWithGlobalState(ts.GlobalState)\n\n\t\tvar out []map[string]string\n\t\trequire.NoError(t, json.Unmarshal(ts.Stdout.Bytes(), &out), ts.Stdout.String())\n\t\trequire.Len(t, out, hiddenCountLifecycle(t, features.Experimental))\n\t\tfor _, f := range out {\n\t\t\tassert.Equal(t, \"Experimental\", f[\"lifecycle\"])\n\t\t}\n\t}\n\n\tfor _, arg := range []string{\"ga\", \"GA\", \"deprecated\"} {\n\t\tts := tests.NewGlobalTestState(t)\n\t\tts.CmdArgs = []string{\"k6\", \"features\", \"--lifecycle\", arg, \"--json\"}\n\t\tExecuteWithGlobalState(ts.GlobalState)\n\n\t\tvar out []map[string]string\n\t\trequire.NoError(t, json.Unmarshal(ts.Stdout.Bytes(), &out), ts.Stdout.String())\n\t\twant := hiddenCountLifecycle(t, features.GA)\n\t\tif strings.EqualFold(arg, \"deprecated\") {\n\t\t\twant = hiddenCountLifecycle(t, features.Deprecated)\n\t\t}\n\t\tassert.Len(t, out, want)\n\t}\n}\n\nfunc TestHiddenFeaturesLifecycleFilterTable(t *testing.T) {\n\tt.Parallel()\n\n\tts := tests.NewGlobalTestState(t)\n\tts.CmdArgs = []string{\"k6\", \"features\", \"--lifecycle\", \"experimental\"}\n\tExecuteWithGlobalState(ts.GlobalState)\n\n\tlines := strings.Split(strings.TrimSpace(ts.Stdout.String()), \"\\n\")\n\tn := hiddenCountLifecycle(t, features.Experimental)\n\trequire.Len(t, lines, n+1)\n\tassert.Equal(t, []string{\"FEATURE\", \"LIFECYCLE\", \"DESCRIPTION\"}, strings.Fields(lines[0]))\n\tfor _, l := range lines[1:] {\n\t\tassert.Equal(t, \"Experimental\", strings.Fields(l)[1])\n\t}\n\n\t// Without the flag the listing is unchanged.\n\tts = tests.NewGlobalTestState(t)\n\tts.CmdArgs = []string{\"k6\", \"features\"}\n\tExecuteWithGlobalState(ts.GlobalState)\n\tall, err := features.All()\n\trequire.NoError(t, err)\n\trequire.Len(t, strings.Split(strings.TrimSpace(ts.Stdout.String()), \"\\n\"), len(all)+1)\n}\n\nfunc TestHiddenFeaturesLifecycleFilterInvalid(t *testing.T) {\n\tt.Parallel()\n\n\tts := tests.NewGlobalTestState(t)\n\texitCode := 0\n\tts.OSExit = func(code int) { exitCode = code }\n\tts.CmdArgs = []string{\"k6\", \"features\", \"--lifecycle\", \"bogus-stage\"}\n\tExecuteWithGlobalState(ts.GlobalState)\n\n\tassert.NotEqual(t, 0, exitCode)\n\tvar msgs strings.Builder\n\tmsgs.WriteString(ts.Stderr.String())\n\tfor _, e := range ts.LoggerHook.Drain() {\n\t\tmsgs.WriteString(e.Message + \" \" + fmt.Sprint(e.Data) + \"\\n\")\n\t}\n\tassert.Contains(t, msgs.String(), \"bogus-stage\")\n}\n"
+    },
+    "notes": "Control task. All flags in the registry at this commit are Experimental, so `--lifecycle ga` and `--lifecycle deprecated` must yield an empty listing (`[]` or `null` both decode as empty). The invalid-value test replaces OSExit and accepts any non-zero exit code, looking for the bad value in stderr or the logged error."
+  }
+]

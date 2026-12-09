@@ -19,8 +19,8 @@ Results are in [`results/`](results/). The write-up is in
   claude-code`, its index built before the run, the way a configured user
   would have it. Nothing else differs: same prompt, same model, same tools,
   same base commit.
-- **Tasks.** Small, ordinary changes, in two real open-source repositories
-  at pinned commits and in the sample repository from `make fixture`. Each
+- **Tasks.** Small, ordinary changes, in real open-source repositories
+  at pinned commits (two in round 1, four in round 2) and in the sample repository from `make fixture`. Each
   rule task has one to three *hidden rules*. A hidden rule is written down
   somewhere in the repository (an ADR, `CONTRIBUTING.md`, a nested
   `AGENTS.md`, a postmortem), is not visible in the files the change
@@ -47,5 +47,8 @@ python3 bench/bench.py report --write
 
 It needs `claude` signed in, Go, git, and `bin/charthouse` (`make build`).
 Repositories, clones and transcripts live under `$BENCH_DIR` (default
-`$TMPDIR/bench`). Go modules must be in `$BENCH_DIR/gomod` beforehand: runs
+`$TMPDIR/bench`). Each run works in a clone under `$BENCH_WORKSPACE`
+(default `$TMPDIR/ws`), which is deleted once the run is scored; keep that
+directory for these clones only. `BENCH_ROUND=N` keeps a later round's runs
+and results apart from earlier ones. Go modules must be in `$BENCH_DIR/gomod` beforehand: runs
 use `GOPROXY=off`.

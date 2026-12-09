@@ -214,6 +214,58 @@ were checked on three repositories outside this benchmark (celestia-app,
 cosmos-sdk and the MCP Go SDK), not on its tasks. They have not been
 measured with agents yet, so the result above still stands.
 
+## Round 2: fixed before its first run
+
+Item 6, written down on 2026-12-08 before any round 2 run. Nothing below
+changes while the round runs: not the tasks, the checks, the harness or
+Charthouse.
+
+- **Charthouse under test:** the code of `eeba7ad`, the commit with items 1
+  to 5. Later commits up to the one that adds this section change only
+  `README.md`, `docs/` and `bench/`. The *with* arm runs `bin/charthouse`
+  built by `make build` from the commit that adds this section.
+- **Agent:** Claude Code 2.1.339 (round 1 used 2.1.326), model Sonnet, with
+  the same flags, tools and sandbox as round 1.
+- **Tasks:** 18, in [`bench/tasks/`](../bench/tasks/).
+  - The ten round 1 tasks, unchanged.
+  - Eight new ones in two more repositories:
+    [cli/cli](https://github.com/cli/cli) (at `a62be38`) and
+    [grafana/k6](https://github.com/grafana/k6) (at `9ef3a72`). Each has
+    three rule tasks and one control task with no hidden rule.
+  - The new tasks were drafted by agents that had not seen items 1 to 5 or
+    any round 2 run.
+  - All eight fail `verify` and every rule check on the unchanged base
+    commit. The k6 tasks were also checked against a reference solution
+    (everything passes) and against one that ignores the rules (`verify`
+    passes, the rule checks fail). For cli/cli that last step was not
+    finished.
+- **Hidden rules on real repositories:** 21. That is 10 from round 1, 6 in
+  cli/cli and 5 in k6.
+  - A rule counts as *indexed* when Charthouse, indexing the task's base
+    commit, produces a fact that cites the rule's source line. This is
+    decided mechanically, not by judgement.
+  - 1 of the 6 cli/cli rules is indexed. The other five are in
+    `docs/command-development.md` and `docs/testing.md`, files Charthouse
+    does not read.
+  - 3 of the 5 k6 rules are indexed. One of the misses is a sentence the
+    rules extractor skips ("If you're writing a longer block of text to a
+    terminal, wrap it at 80 characters"). It stays as it is for this round.
+- **Runs:** 5 repetitions per task and arm, so 180 runs. Arm order is
+  shuffled per task and repetition, and runs use fresh clones whose paths
+  do not reveal the arm.
+  - A run that fails on the API (a connection error, a usage limit) is not
+    counted and is run again. A timeout counts.
+  - If the weekly limit gets close, the round stops and the runs finished
+    so far are reported as a partial result.
+- **Scoring:** unchanged from round 1. There is a shell check over the diff
+  for each rule, and `verify` (a build plus a hidden test) for whether the
+  task was done.
+- **Report:**
+  - The same tables as round 1, with round 1 next to them.
+  - The real repositories, the round 1 tasks and the new tasks each
+    reported on their own.
+  - Results go to `bench/results/round2/`.
+
 ## Reproducing
 
 ```bash
