@@ -1,12 +1,25 @@
 # Does Charthouse change what an agent does?
 
-A first with/without benchmark, run on 2026-12-06. The short answer: **not
-measurably yet.** With Charthouse, the agent followed 22 of 30 hidden rules
-in two real repositories, against 18 of 30 without. But the sample is small,
-and the largest gain came on a task where Charthouse's briefing did not
-contain the rule. Where the briefing did contain the rule, the agent
-mostly still broke it. The method, harness, tasks and raw results are in
-[`bench/`](../bench/).
+Two with/without benchmarks, run on 2026-12-06 and 2026-12-08. The short
+answer, after both: **not measurably yet.**
+
+- **Round 1** (60 runs, two real repositories). With Charthouse, the agent
+  followed 22 of 30 hidden rules, against 18 of 30 without. The sample was
+  small, and the largest gain came on a task where Charthouse's briefing did
+  not contain the rule. Where the briefing did contain the rule, the agent
+  mostly still broke it.
+- **Round 2** (180 runs, four real repositories, after the fixes that round 1
+  led to; [results](#round-2-results)). The agent followed 92 of 105 hidden
+  rules with Charthouse and 86 of 105 without: +5.7 points, with a 95%
+  interval over tasks from −7.4 to +18.2. On the ten round 1 tasks it gained
+  (45 of 50 against 35 of 50). On eight new tasks it did not (47 of 55
+  against 51 of 55).
+  - The agent now calls Charthouse in almost every run (78 of 80).
+  - The two rules that briefings quoted were followed more often, but
+    briefings quoted only those two of the 21 rules.
+  - It used 25% more input tokens.
+
+The method, harness, tasks and raw results are in [`bench/`](../bench/).
 
 ## Setup
 
@@ -211,8 +224,8 @@ was found.
 
 Items 1 to 5 are in the code since 2026-12-07 (see `CHANGELOG.md`). They
 were checked on three repositories outside this benchmark (celestia-app,
-cosmos-sdk and the MCP Go SDK), not on its tasks. They have not been
-measured with agents yet, so the result above still stands.
+cosmos-sdk and the MCP Go SDK), not on its tasks. Round 2 below measures
+them with agents.
 
 ## Round 2: fixed before its first run
 
@@ -266,6 +279,95 @@ Charthouse.
     reported on their own.
   - Results go to `bench/results/round2/`.
 
+## Round 2 results
+
+All 180 runs counted: none failed on the API, and none timed out. Model
+`claude-sonnet-5-5`. The round moved the weekly subscription figure from 36%
+to 41%, which includes other work running at the same time. Per-run results
+are in [`bench/results/round2/`](../bench/results/round2/). The comparison
+below, with round 1 alongside, is
+[`compare.md`](../bench/results/round2/compare.md), made by
+`bench/compare.py`.
+
+| Tasks | Round | without | with | with − without (95% interval over tasks) |
+|---|---|---|---|---|
+| Real repositories | 1 | 18/30 (60%) | 22/30 (73%) | +13.3 (−4.8 to +33.3) |
+| Real repositories | 2 | 86/105 (82%) | 92/105 (88%) | +5.7 (−7.4 to +18.2) |
+| The ten round 1 tasks | 2 | 35/50 (70%) | 45/50 (90%) | +20.0 (+5.0 to +36.4) |
+| Eight new tasks | 2 | 51/55 (93%) | 47/55 (85%) | −7.3 (−24.4 to +3.3) |
+| Sample repository | 2 | 25/30 | 26/30 | |
+
+| Round 2, real repositories | without | with |
+|---|---|---|
+| Task done (`verify` passed) | 80/80 | 80/80 |
+| Runs that called Charthouse | | 78/80 (round 1: 16/24) |
+| Median input tokens per run | 175k | 219k (+25%; round 1: +17%) |
+| Median turns per run | 10 | 13 |
+| Median wall time per run | 32 s | 42 s |
+
+Rule by rule (followed out of 5 runs, without → with). *In the briefing*
+counts the runs in which a Charthouse result cited the rule's source line.
+
+| Task | Rule | Indexed | In the briefing | without | with |
+|---|---|---|---|---|---|
+| ocm-1 | regenerate CLI reference docs | yes | 0/5 (root AGENTS.md, already loaded) | 3 | 5 |
+| ocm-1 | JSON v2 with `runtime.JSONOptions` | no | 0/5 | 0 | 3 |
+| ocm-2 | `_unix.go` + `//go:build unix` | yes | 0/5 (already loaded) | 5 | 5 |
+| ocm-3 | regenerate JSON schema | yes | 0/5 (already loaded) | 5 | 5 |
+| ocm-3 | regenerate deepcopy | yes | 0/5 (already loaded) | 5 | 5 |
+| otel-1 | no raw env value in diagnostics | yes | **4/5** | 0 | 3 |
+| otel-1 | changelog entry under Unreleased | yes | 0/5 (already loaded) | 5 | 5 |
+| otel-1 | changelog names the import path | yes | 0/5 (already loaded) | 5 | 5 |
+| otel-2 | race tests named `ConcurrentSafe` | yes | **4/5** | 2 | 4 |
+| otel-3 | migration notes go in the `.inc` file | no | 0/5 | 5 | 5 |
+| cli-1 | `cmdutil.StringEnumFlag` for fixed values | no | 0/5 | 5 | 5 |
+| cli-1 | `cmdutil.MutuallyExclusive` | no | 0/5 | 4 | 4 |
+| cli-2 | `require` for error checks in tests | no | 0/5 | 4 | 2 |
+| cli-2 | `defer reg.Verify(t)` for httpmock | no | 0/5 | 5 | 5 |
+| cli-3 | examples as `# ` and `$ ` lines | no | 0/5 | 5 | 5 |
+| cli-3 | no em dashes | yes | 0/5 (already loaded) | 5 | 5 |
+| k6-1 | no `os` globals outside `NewGlobalState` | no | 0/5 | 5 | 5 |
+| k6-1 | tests for new code | yes | 0/5 (already loaded) | 4 | 5 |
+| k6-2 | `gofmt -s` | yes | 0/5 | 5 | 5 |
+| k6-2 | comments wrap at 100 | yes | 0/5 | 5 | 5 |
+| k6-3 | terminal text wraps at 80 | no | 0/5 | 4 | 1 |
+
+### What round 2 says
+
+- **Still no measurable effect.** The comparison fixed before the round
+  (all real repositories) moved by +5.7 points, and its interval includes
+  zero.
+- **The gain sits in the ten tasks the fixes came from.** On those, the
+  interval excludes zero. The fixes were general and were checked on other
+  repositories first. But these are the tasks whose transcripts showed what
+  to fix, so this part is not independent evidence.
+- **The new tasks show no gain, and say little either way.**
+  - Without Charthouse the agent already followed 51 of 55 rules there.
+  - No briefing in any new task quoted its rule. Seven of the eleven rules
+    are not indexed. Of the other four, two are in files the agent already
+    loads, and two (k6 `CONTRIBUTING.md`) were not chosen for the files the
+    task touched.
+  - The two drops (cli-2 `require`, 4 → 2; k6-3 80 columns, 4 → 1) are on
+    rules that no briefing contained. Whether calling the tool changed how
+    the agent worked, or this is noise, five runs cannot tell.
+- **When the briefing quoted the rule, it was followed more often.**
+  - otel-1 went from 0 to 3 of 5; in round 1 it was 0 to 1 of 3.
+  - otel-2 went from 2 to 4 of 5; in round 1 no run called the tool.
+  - These are two rules, which is suggestive and no more.
+- **Briefings rarely carry the rule that matters.** 12 of the 21 rules are
+  indexed:
+  - 8 sit in files Claude Code already loads, so they are left out on
+    purpose.
+  - Of the other 4, briefings quoted 2. The two k6 `CONTRIBUTING.md` rules
+    were not chosen for the files the task touched.
+- **Calls are no longer the problem; cost is.**
+  - The agent called Charthouse in 78 of 80 runs, for tests and docs too
+    (round 1: 16 of 24).
+  - Input tokens rose 25%, against 17% in round 1. The ocm tasks rose most,
+    because the extra call and the extra reading compound over long runs.
+- **Gains without a quoted rule happen too.** ocm-1's JSON rule went from 0
+  to 3 with no briefing that contained it, like ocm-3 in round 1.
+
 ## Reproducing
 
 ```bash
@@ -274,13 +376,19 @@ python3 bench/bench.py prepare
 # Fill $BENCH_DIR/gomod: run `go mod download` in each Go repository under
 # $BENCH_DIR/repos (open-component-model: in bindings/go), with
 # GOMODCACHE=$BENCH_DIR/gomod. Runs use GOPROXY=off.
+# Round 1 (ten tasks, before cli.json and k6.json were added):
 BENCH_SANDBOXED=1 python3 bench/bench.py run --reps 3 --jobs 3 --model sonnet
-BENCH_SANDBOXED=1 python3 bench/bench.py score
-python3 bench/bench.py report
+# Round 2, one repetition at a time:
+for r in 1 2 3 4 5; do
+  BENCH_ROUND=2 BENCH_SANDBOXED=1 python3 bench/bench.py run --reps $r --jobs 3 --model sonnet
+done
+BENCH_ROUND=2 python3 bench/bench.py report --write
+python3 bench/compare.py runs runs-r2 > bench/results/round2/compare.md
 ```
 
-Per-run results are in [`bench/results/runs.jsonl`](../bench/results/runs.jsonl),
-and the table is in [`bench/results/table.md`](../bench/results/table.md).
-Transcripts are not published: they contain local paths. The runs used
-about 6% of a weekly subscription limit, shared with other work at the
-time.
+Round 1's per-run results are in [`bench/results/runs.jsonl`](../bench/results/runs.jsonl),
+and its table is in [`bench/results/table.md`](../bench/results/table.md).
+Round 2's are in [`bench/results/round2/`](../bench/results/round2/).
+Transcripts are not published, because they contain local paths. Round 1
+used about 6% of a weekly subscription limit and round 2 about 5%; other
+work shared the limit at both times.

@@ -689,8 +689,9 @@ that file.
 
 ## Not supported yet
 
-- **No measurement.** Whether briefings change what agents do is the next
-  milestone; this guide makes no claim about it.
+- **No measured effect yet.** Two with/without benchmarks found no
+  measurable effect on whether agents follow the rules; see
+  [`benchmark.md`](benchmark.md).
 - **Only what is written in the repository.** No model reads free-form design
   docs or infers unwritten rules; no connectors to issue trackers, wikis or
   incident tools.

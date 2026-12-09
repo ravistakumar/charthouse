@@ -152,12 +152,12 @@ them; ADRs, `CODEOWNERS` and postmortems add decisions, owners and incidents.
 **[`docs/usage.md`](docs/usage.md)**, whose examples are run by the tests.
 
 > **Status: early (v0.1).** It works and is tested on a scripted sample
-> repository and on real ones, but formats and tools may still change. A
-> first with/without benchmark (60 runs of Claude Code, two real
-> repositories) found **no measurable effect yet** on whether the agent
-> follows the repository's written rules: 22 of 30 with Charthouse, 18 of 30
-> without, within noise. It also showed where briefings miss. See
-> [`docs/benchmark.md`](docs/benchmark.md).
+> repository and on real ones, but formats and tools may still change. Two
+> with/without benchmarks of Claude Code found **no measurable effect yet**
+> on whether the agent follows the repository's written rules. In the second
+> (180 runs, four real repositories) it followed 92 of 105 hidden rules with
+> Charthouse and 86 of 105 without, within noise, and used 25% more input
+> tokens. See [`docs/benchmark.md`](docs/benchmark.md).
 
 ## Why not just an `AGENTS.md`?
 
@@ -307,11 +307,11 @@ it, is
 
 ## What is not there yet
 
-- **No measured benefit yet.** The first benchmark
+- **No measured benefit yet.** Two benchmarks
   ([`docs/benchmark.md`](docs/benchmark.md)) found no measurable effect on
-  rule adherence, and 17% more input tokens. Agents did not call the tool
-  when only writing tests or docs, and a relevant ADR was not linked to its
-  package. Fixing those comes before any claim.
+  rule adherence, at 17% and then 25% more input tokens. After the fixes from
+  the first, agents call the tool for tests and docs too, but briefings
+  rarely quote the rule that matters for the file at hand.
 - **Only what is written down in the repository.** No model reads free-form
   design docs or infers unwritten conventions, and there are no connectors to
   issue trackers, wikis or incident tools.
@@ -341,7 +341,7 @@ lines name Claude. What stands behind the code:
 - **Real output in the docs.** A test keeps the briefing shown above equal
   to a golden file, and the examples in [`docs/usage.md`](docs/usage.md) are
   run by the tests.
-- **Measured, and reported either way.** The first with/without benchmark
+- **Measured, and reported either way.** Both with/without benchmarks
   found no measurable effect, and [`docs/benchmark.md`](docs/benchmark.md)
   says so.
 
