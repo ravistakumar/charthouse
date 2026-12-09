@@ -10,7 +10,9 @@
 // repository-wide ones (scoped to the whole repository) are chosen, not
 // listed in file order: only those that match the paths' words or the
 // optional task description (store.Relevance), that state an upper-case
-// MUST, NEVER, SHALL or REQUIRED rule, or that are marked "(!)", are kept. They follow the scoped
+// MUST, NEVER, SHALL or REQUIRED rule, or that are marked "(!)", are kept,
+// and of those, none about process (model.ConventionAttrs.Process) unless
+// marked "(!)". They follow the scoped
 // conventions, best match first, and one line counts the rest.
 // Lines whose facts carry checks are marked "(!)". Superseded decisions are
 // never shown in briefings, nor are repo-wide decisions that no link ties to
@@ -56,17 +58,18 @@ type ContextRequest struct {
 const TrustLine = "Where a line disagrees with the code, trust the code and say so."
 
 type item struct {
-	text  string
-	must  bool
-	wide  bool    // a convention scoped to the whole repository
-	firm  bool    // states an upper-case MUST, NEVER, SHALL or REQUIRED
-	rel   float64 // match with the paths and task; set only when choosing
-	stale bool    // the fact carries checks: shown "(!)"
-	spec  int
-	date  string
-	src   model.Source
-	id    string
-	order int
+	text    string
+	must    bool
+	wide    bool    // a convention scoped to the whole repository
+	firm    bool    // states an upper-case MUST, NEVER, SHALL or REQUIRED
+	process bool    // a rule about process, left to search when choosing
+	rel     float64 // match with the paths and task; set only when choosing
+	stale   bool    // the fact carries checks: shown "(!)"
+	spec    int
+	date    string
+	src     model.Source
+	id      string
+	order   int
 }
 
 type section struct {
@@ -153,7 +156,7 @@ func Context(st *store.Store, req ContextRequest) string {
 				}
 			}
 			conv.items = append(conv.items, item{text: convention(f), must: f.Severity == model.Must, stale: len(f.Checks) > 0, spec: spec, src: first(f), id: f.ID,
-				wide: repoWide(f.Scope), firm: firmRule.MatchString(sectioned(f))})
+				wide: repoWide(f.Scope), firm: firmRule.MatchString(sectioned(f)), process: f.Attrs.Convention != nil && f.Attrs.Convention.Process})
 		case model.Decision:
 			if f.Status == model.Superseded || f.Status == model.Deprecated {
 				continue
@@ -321,7 +324,9 @@ func chooseRepoWide(st *store.Store, s *section, paths []string, req ContextRequ
 		if it.wide {
 			it.rel = rel[it.id]
 			// A rule marked (!) stays: a stale rule is worth seeing anywhere.
-			if it.rel == 0 && !it.firm && !it.stale {
+			// A rule about process (releases, setup, triage) is left to
+			// search however well its words match.
+			if !it.stale && (it.process || it.rel == 0 && !it.firm) {
 				hidden++
 				continue
 			}

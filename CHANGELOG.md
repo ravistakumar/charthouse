@@ -22,6 +22,12 @@ effect (see `docs/benchmark.md`).
   chosen by their match with the paths and the task, not listed in file
   order. Firm (MUST, NEVER, SHALL, REQUIRED) and `(!)` rules are kept; one
   line counts the rest. Briefings in large repositories get shorter.
+- Repository-wide rules written under a section about process (releasing,
+  publishing, triage, governance, environment setup, benchmarks and the
+  like) are left to `charthouse_search` when conventions must be chosen,
+  so they no longer take a briefing's slots from rules about the code. A
+  firm rule in such a section ("never force-push the release branch") is
+  still a rule. The index records this as `process` on the convention.
 - ADRs link to the paths they name anywhere in their text, not only in the
   stored excerpt, so a decision reaches the code it is about. When the
   decision section is only subsections, the excerpt is taken from them.
@@ -32,10 +38,10 @@ effect (see `docs/benchmark.md`).
 
 ### Upgrading
 
-- The decisions extractor and the index stages changed version, so an index
-  cached by an earlier build, including a file given with `--index`, no
-  longer matches. It is rebuilt and rewritten the first time it is used;
-  nothing needs to be done, and no old index is ever served.
+- The decisions and rules extractors and the index stages changed version,
+  so an index cached by an earlier build, including a file given with
+  `--index`, no longer matches. It is rebuilt and rewritten the first time
+  it is used; nothing needs to be done, and no old index is ever served.
 
 ## [0.1.0] - YYYY-MM-DD
 

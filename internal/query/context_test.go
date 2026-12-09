@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -345,5 +346,38 @@ func TestContextFewRepoWideAllShown(t *testing.T) {
 	want := Context(sampleStore(t), ContextRequest{Paths: []string{"services/payments/src/refund.ts"}})
 	if got != want {
 		t.Errorf("a task changed a briefing with room for every rule:\n%s\nvs\n%s", got, want)
+	}
+}
+
+// A repository-wide rule about process (releases, setup, triage) is left to
+// search when rules must be chosen, even when its words match the paths;
+// a scoped one, or one marked (!), is still shown.
+func TestContextProcessRulesLeftToSearch(t *testing.T) {
+	facts := []model.Fact{}
+	for i, title := range []string{
+		"Run the handler tests with -race before a release.",
+		"Handler tests use table tests.",
+		"Rule three.", "Rule four.", "Rule five.", "Rule six.", "Rule seven.",
+	} {
+		facts = append(facts, conv(fmt.Sprintf("cnv_%02d", i), title, "", model.RepoWide(), "CONTRIBUTING.md", 10*(i+1)))
+	}
+	facts[0].Attrs.Convention.Process = true
+	scoped := conv("cnv_scoped", "Release handler changes behind a flag.", "", model.DirScope("api"), "api/AGENTS.md", 2)
+	scoped.Attrs.Convention.Process = true
+	facts = append(facts, scoped)
+	ix := &model.Index{Facts: facts}
+	ix.Normalize()
+	st, err := store.New(ix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Context(st, ContextRequest{Paths: []string{"api/handler_test.go"}})
+	if strings.Contains(got, "before a release") || !strings.Contains(got, "Handler tests use table tests") || !strings.Contains(got, "behind a flag") {
+		t.Errorf("process rule handling:\n%s", got)
+	}
+	ix.Facts[slices.IndexFunc(ix.Facts, func(f model.Fact) bool { return f.ID == "cnv_00" })].Checks = []model.Check{{Code: model.DeadPath, Message: "gone"}}
+	st, _ = store.New(ix)
+	if got := Context(st, ContextRequest{Paths: []string{"api/handler_test.go"}}); !strings.Contains(got, "before a release") {
+		t.Errorf("a (!) process rule must stay:\n%s", got)
 	}
 }

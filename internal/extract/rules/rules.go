@@ -37,6 +37,13 @@
 //     the nearest heading of level 2 or deeper they sit under, so prose like
 //     "They are welcome…" keeps its subject. Text under only the document
 //     title gets none. The ID ignores it.
+//   - Attrs.Convention.Process is set when any heading the rule sits under
+//     names a process rather than the code: releasing or publishing,
+//     deployment, triage, governance, maintainers or roles, community or
+//     getting help, licensing, environment setup or installation, benchmarks,
+//     profiling, debugging, backports. A rule whose Severity is
+//     model.Must ("never force-push the release branch") is never marked:
+//     a firm prohibition holds for code changes wherever it is written.
 package rules
 
 import (
@@ -90,7 +97,7 @@ type rulesExtractor struct{}
 func New() extract.Extractor { return rulesExtractor{} }
 
 func (rulesExtractor) Name() string                  { return name }
-func (rulesExtractor) Version() int                  { return 3 }
+func (rulesExtractor) Version() int                  { return 4 }
 func (rulesExtractor) Phase() extract.Phase          { return extract.PhaseKnowledge }
 func (rulesExtractor) Inputs(config.Config) []string { return slices.Clone(inputs) }
 func (rulesExtractor) UsesHistory() bool             { return false }
@@ -243,8 +250,9 @@ func (f *file) fact(s repo.Snapshot, u md.Unit, sec string, imports []string) mo
 		Status:    model.Active,
 		Severity:  severity(text),
 		Attrs: model.Attrs{
-			Convention: &model.ConventionAttrs{Files: []string{f.path}, Imports: slices.Clone(imports), Always: f.always, Section: sec},
-			Extra:      extra,
+			Convention: &model.ConventionAttrs{Files: []string{f.path}, Imports: slices.Clone(imports), Always: f.always, Section: sec,
+				Process: severity(text) != model.Must && process(u.Headings)},
+			Extra: extra,
 		},
 		Anchor: model.Anchor{Path: f.path, Headings: headings, Tokens: md.Tokens(text)},
 	}
@@ -257,7 +265,19 @@ var (
 	linkOnlyRe  = regexp.MustCompile(`^(!?\[[^\]]*\]\([^)]*\)|<[a-zA-Z][a-zA-Z0-9+.-]*:[^>\s]*>|https?://\S+)[.,;:]?$`)
 	codeSpanRe  = regexp.MustCompile("`+[^`]*`+")
 	spaceRe     = regexp.MustCompile(`\s+`)
+	processRe   = regexp.MustCompile(`(?i)\b(releas(e|es|ing)|publish(ing)?|deploy(ing|ment|ments)?|triag(e|ing)|governance|maintainers?|maintaining|roles?|community|(getting|asking for) (help|support)|licens(e|es|ing)|cla|sponsor(s|ship)?|funding|set ?up|setting up|install(ing|ation)?|prerequisites|(development|dev|local) environment|getting started|benchmark(s|ing)?|profiling|debugging|backport(s|ing)?)\b`)
 )
+
+// process reports whether any of the headings names a process rather than
+// the code.
+func process(headings []string) bool {
+	for _, h := range headings {
+		if processRe.MatchString(h) {
+			return true
+		}
+	}
+	return false
+}
 
 // isRule reports whether units[i] is a rule.
 func isRule(units []md.Unit, i int) bool {

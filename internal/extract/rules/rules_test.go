@@ -477,3 +477,22 @@ func TestUnitKeepsSection(t *testing.T) {
 		t.Errorf("long section %q", long)
 	}
 }
+
+func TestProcessSections(t *testing.T) {
+	facts := run(t, "process.txtar").Facts
+	for title, want := range map[string]bool{
+		"Sign your commits.":                         false,
+		"Run `make release` and tag the commit.":     true,
+		"Never force-push the release branch.":       false,
+		"Install Go 1.26 and run `make tools` once.": true,
+		"Use gofmt.": false,
+		"Use table tests for the release-notes parser.":          false,
+		"Label new issues within a week.":                        true,
+		"Run benchmarks with `-benchmem` on an idle machine.":    true,
+		"Maintainers should review pull requests within a week.": true,
+	} {
+		if got := one(t, facts, title).Attrs.Convention.Process; got != want {
+			t.Errorf("%q: Process %v, want %v", title, got, want)
+		}
+	}
+}

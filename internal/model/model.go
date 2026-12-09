@@ -147,6 +147,10 @@ type ConventionAttrs struct {
 	// Section is the heading a paragraph rule sits under, so a briefing
 	// can show "Section: text" for prose that leans on its heading.
 	Section string `json:"section,omitempty"`
+	// Process marks a rule that sits under a section about process
+	// (releases, triage, governance, environment setup, benchmarks) rather
+	// than about the code. Briefings leave such rules to search.
+	Process bool `json:"process,omitempty"`
 }
 
 // Attrs is a union per kind plus free-form extras, so extractors never need

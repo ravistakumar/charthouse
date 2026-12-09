@@ -98,6 +98,13 @@ How files are split and read:
   - otherwise a list item or paragraph keeps the nearest heading above it,
     from level 2 down, so prose such as "They are welcome…" keeps its
     subject. Text under only the document title gets none.
+- A rule under any heading about process rather than code (releasing,
+  publishing, deployment, triage, governance, maintainers or roles,
+  community, getting help, licensing, environment setup or installation,
+  benchmarks, profiling, debugging, backports) is marked `process`. When a
+  briefing must choose among repository-wide rules, it leaves these to
+  `charthouse_search`. A `must` rule is never marked: "never force-push the
+  release branch" still holds for code changes.
 
 ## Incidents (`postmortems`, `history`)
 

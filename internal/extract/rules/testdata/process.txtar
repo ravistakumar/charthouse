@@ -1,0 +1,35 @@
+Rules under a section about process (releases, publishing, triage,
+governance, environment setup, benchmarks) are marked Process, so briefings
+leave them for search. A firm rule (never, do not, MUST) inside such a
+section is still a rule for code changes and is not marked. A section that
+only mentions a process word in its text is not a process section.
+-- CONTRIBUTING.md --
+# Contributing
+
+- Sign your commits.
+
+## Releasing
+
+- Run `make release` and tag the commit.
+- Never force-push the release branch.
+
+## Development environment setup
+
+Install Go 1.26 and run `make tools` once.
+
+## Code style
+
+- Use gofmt.
+- Use table tests for the release-notes parser.
+
+## Issue triage
+
+- Label new issues within a week.
+
+### Benchmarks
+
+Run benchmarks with `-benchmem` on an idle machine.
+
+## Governance
+
+Maintainers should review pull requests within a week.
