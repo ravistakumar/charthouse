@@ -8,6 +8,7 @@ and rules that are no longer true are flagged.
 [![CI](https://github.com/ravistakumar/charthouse/actions/workflows/ci.yml/badge.svg)](https://github.com/ravistakumar/charthouse/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Go 1.26+](https://img.shields.io/badge/go-1.26%2B-00ADD8.svg)](go.mod)
+[![M8ven Score](https://m8ven.ai/badge/mcp/ravistakumar-charthouse-9uu2y3?v=80e46ab2c5f13706f3715f69586048a7)](https://m8ven.ai/mcp/ravistakumar-charthouse-9uu2y3?s=readme)
 
 <p align="center"><img src="docs/demo.gif" alt="Charthouse in 30 seconds" width="800"></p>
 
