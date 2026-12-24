@@ -89,8 +89,6 @@ same standard as any other.
   `CLAUDE.md` imports. Point it at the issue and let it run `make check`.
 - You are the author. Read every line before you open the pull request, and
   be ready to explain it in review.
-- Say in the pull request that an agent helped. It changes nothing about
-  whether the change is accepted; it helps reviewers know where to look.
 - Please do not open issues or pull requests that no person has read.
 
 ## Commits and pull requests
