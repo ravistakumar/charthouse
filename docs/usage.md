@@ -32,7 +32,7 @@ container. It needs **git 2.31 or later** at run time.
   `charthouse_<version>_<os>_<arch>.tar.gz` from the
   [releases page](https://github.com/ravistakumar/charthouse/releases),
   check it against `checksums.txt`, and copy the `charthouse` binary inside
-  onto your `PATH`. The [README](../README.md#install) has the commands.
+  onto your `PATH`. The [install page](install.md) has the commands.
 - **With Go 1.26 or later:**
 
   ```bash

@@ -18,6 +18,9 @@ effect (see `docs/benchmark.md`).
 
 ### Changed
 
+- The README is shorter: one sentence, the demo film with a sharper copy
+  (`docs/demo.mp4`), the install and a first run. The details moved to
+  pages in `docs/`.
 - When more conventions apply than fit on a page, repository-wide ones are
   chosen by their match with the paths and the task, not listed in file
   order. Firm (MUST, NEVER, SHALL, REQUIRED) and `(!)` rules are kept; one

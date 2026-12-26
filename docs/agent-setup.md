@@ -21,7 +21,7 @@ startup. Without it, nothing is left out. Known names: `claude-code`,
 Agents start `charthouse` themselves, with their own `PATH`, which may not
 include a directory you added in your shell. The examples below give the
 full path of a prebuilt binary installed as the
-[README](../README.md#install) shows, `/usr/local/bin/charthouse`. If yours
+[install page](install.md) shows, `/usr/local/bin/charthouse`. If yours
 is elsewhere (`go install` puts it in `$(go env GOPATH)/bin`), run
 `command -v charthouse` and use what it prints instead. Leave out `--repo`
 to serve the directory the agent starts in; clients that start servers from
